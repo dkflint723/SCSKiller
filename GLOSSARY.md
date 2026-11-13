@@ -1,0 +1,21 @@
+# Kindling
+
+An unofficial fork of SCSKiller: it compiles PC games' shader pipelines into the GPU driver's cache ahead of play so games stutter less.
+
+## Language
+
+**Compile**:
+Kindling building a game's pipelines ahead of play so the driver's cache already holds them when the game asks.
+_Avoid_: warm, precompile, cache build
+
+**First launch**:
+The game's first launch after a complete compile; the launch a compile's coverage is judged on.
+_Avoid_: first run, test launch
+
+**Play compile**:
+A pipeline the game compiles after it has finished starting up or loading; this is what counts as a stutter.
+_Avoid_: stutter (on its own), hitch, cache miss
+
+**Startup compile**:
+A pipeline the game compiles while it starts up or shows a loading screen; tracked, but not counted as a stutter.
+_Avoid_: load compile, loading stutter

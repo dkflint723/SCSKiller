@@ -1,0 +1,42 @@
+# Map: fewer play compiles
+
+Label: wayfinder:map
+
+## Destination
+
+A ranked build spec of Kindling changes that cut **play compiles** on this PC (Windows 11, RTX 5090). Each item names the gap it closes, how it is measured, and an acceptance test. The map ends when the spec is written and nothing is left to decide before building; it builds nothing.
+
+## Notes
+
+- Domain: Kindling (this repo), an unofficial fork of SCSKiller. Vocabulary in `GLOSSARY.md`: a **play compile** is the stutter this effort counts; **startup compiles** are tracked but don't count; a compile is judged on its **first launch**.
+- Target: zero play compiles on a game's first launch after a complete compile. Ranking is by how many play compiles a gap causes and how slow they are.
+- Measured on this PC only, with Record while I play on, from the app's own first-launch and last-session figures (`scskiller status "<game>"` lines `1st launch` and `last play`, or the game's `state.json` / `games.json` fields read field by field).
+- Shader readers may only come from public format specs, open-source tools' source, or recording. Working a format out from game files is out of scope.
+- Changes land in Kindling only.
+- Skills for every session: `grilling` and `domain-modeling` for grilling and prototype tickets, `research` for research tickets; a task ticket follows its own checklist. Read `docs/agents/` and `GLOSSARY.md` first.
+- Library on 2026-11-12: 14 entries. 7 compiled for driver 621.24 (recompiled by the app on 11/12, 17:54 to 18:45) and none launched since; 4 need a recording (3 games, plus the Unreal Engine editor, which is out of scope); 3 unsupported.
+
+## Decisions so far
+
+<!-- one line per resolved ticket: [title](issues/NN-slug.md): gist -->
+
+- [Public sources for FINAL FANTASY X/X-2 HD's shader packaging](issues/07-ffx-shader-packaging.md): nothing public documents its shader packaging, so no reader can be built from public sources; whether a recording helps instead is ticket 09.
+- [What "the compiled pipelines aren't in the game's cache yet" means](issues/03-cache-not-reached-yet.md): after the driver update, six games' compile databases wait because the game's own database names the old driver; the first launch runs without them and the fold after it should merge them (fewer hits on that launch is inferred, not measured).
+- [What happens after a driver update](issues/04-driver-update-recompile.md): games rebuild one at a time in alphabetical order (70 minutes here for 7); a game launched before its turn starts on an empty cache with no warning at launch.
+- [Why three games need a recording](issues/05-why-recording-needed.md): Requiem lacks a planner rule, PEAK's Unity DirectX 12 needs run-time root signatures, FF IX has no reader; no public format spec closes any of them.
+- [Ready or Not's ReShade rename, and Castlevania's empty DirectX 11 plan](issues/06-ready-or-not-and-castlevania.md): the rename is Kindling's rule for an ASI-loaded ReShade it can't see; Castlevania's 7,139 DirectX 11 shaders were all created, but "covered" there means created, not shown used.
+
+## Not yet specified
+
+- Per-game analysis of the baseline: once ticket 01's numbers exist, each game whose first launch had play compiles needs its own diagnosis. How many such tickets, and of what kind, depends on the results and on ticket 02's classification.
+- Whether startup compiles deserve a later effort of their own (CONTROL Resonant's 11/10 launch: 184 startup compiles, 0 play compiles).
+- Whether Kindling could learn which `.asi` files an ASI loader loads (Ready or Not), instead of asking for a rename: not sharp until a loader is identified.
+
+## Out of scope
+
+- The Unreal Engine 5.8 editor (in the library as a game): a development tool, not a game played.
+- SCSKiller's community database for Patreon supporters: upstream's paid online service.
+- DirectX 9 support (FINAL FANTASY VII 2013): a whole new API path for one older game.
+- Pull requests to upstream SCSKiller.
+- Measuring on Linux or AMD hardware.
+- Working out a game's file format from its files.
