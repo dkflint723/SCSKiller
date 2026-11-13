@@ -25,6 +25,9 @@ A ranked build spec of Kindling changes that cut **play compiles** on this PC (W
 - [What happens after a driver update](issues/04-driver-update-recompile.md): games rebuild one at a time in alphabetical order (70 minutes here for 7); a game launched before its turn starts on an empty cache with no warning at launch.
 - [Why three games need a recording](issues/05-why-recording-needed.md): Requiem lacks a planner rule, PEAK's Unity DirectX 12 needs run-time root signatures, FF IX has no reader; no public format spec closes any of them.
 - [Ready or Not's ReShade rename, and Castlevania's empty DirectX 11 plan](issues/06-ready-or-not-and-castlevania.md): the rename is Kindling's rule for an ASI-loaded ReShade it can't see; Castlevania's 7,139 DirectX 11 shaders were all created, but "covered" there means created, not shown used.
+- [Whether a recording helps a packed DirectX 11 game](issues/09-recording-for-packed-dx11.md): no; FF X/X-2 stays Unsupported because recording-only planning exists for DirectX 12 alone, and a DirectX 11 version would take recorder, planner and gate changes.
+- [How a play compile is classified](issues/02-classify-play-compiles.md): the session log tells a key mismatch (`known=1`, a column the app never reads) and an other-state compile apart from "not created by the last compile"; that last bucket can't be split further because the compile's failed and skipped keys are deleted with its work folder.
+- [Whether Resident Evil Requiem can plan without a recording](issues/10-requiem-planner-rule.md): not safely; a rule must name the `re9` fork exactly and its safety check needs a recording; one short recording plus a candidate rule (ticket 13) settles it.
 
 ## Not yet specified
 
