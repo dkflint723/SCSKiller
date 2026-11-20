@@ -16,6 +16,10 @@ _Avoid_: first run, test launch
 A pipeline the game compiles after it has finished starting up or loading; this is what counts as a stutter.
 _Avoid_: stutter (on its own), hitch, cache miss
 
+**Rebuild**:
+A compile done again because the game's last one was made for a different GPU driver.
+_Avoid_: re-warm, recompile, driver refresh
+
 **Startup compile**:
 A pipeline the game compiles while it starts up or shows a loading screen; tracked, but not counted as a stutter.
 _Avoid_: load compile, loading stutter
