@@ -29,6 +29,7 @@ A ranked build spec of Kindling changes that cut **play compiles** on this PC (W
 - [How a play compile is classified](issues/02-classify-play-compiles.md): the session log tells a key mismatch (`known=1`, a column the app never reads) and an other-state compile apart from "not created by the last compile"; that last bucket can't be split further because the compile's failed and skipped keys are deleted with its work folder.
 - [Whether Resident Evil Requiem can plan without a recording](issues/10-requiem-planner-rule.md): not safely; a rule must name the `re9` fork exactly and its safety check needs a recording; one short recording plus a candidate rule (ticket 13) settles it.
 - [Baseline first launches of the seven compiled games](issues/01-baseline-first-launches.md): skipped on 2026-11-20 with no measurements; the only figures on record are two older sessions (CONTROL 0 play compiles, Onimusha 2,422).
+- [Whether PEAK should run on DirectX 11](issues/11-peak-directx-11-route.md): PEAK's build does offer DirectX 11; the spec won't suggest DirectX 11 to skip recording, and no route was chosen for PEAK itself (the user had no preference), so this effort changes nothing for it.
 
 ## Not yet specified
 
