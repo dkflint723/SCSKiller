@@ -28,10 +28,11 @@ A ranked build spec of Kindling changes that cut **play compiles** on this PC (W
 - [Whether a recording helps a packed DirectX 11 game](issues/09-recording-for-packed-dx11.md): no; FF X/X-2 stays Unsupported because recording-only planning exists for DirectX 12 alone, and a DirectX 11 version would take recorder, planner and gate changes.
 - [How a play compile is classified](issues/02-classify-play-compiles.md): the session log tells a key mismatch (`known=1`, a column the app never reads) and an other-state compile apart from "not created by the last compile"; that last bucket can't be split further because the compile's failed and skipped keys are deleted with its work folder.
 - [Whether Resident Evil Requiem can plan without a recording](issues/10-requiem-planner-rule.md): not safely; a rule must name the `re9` fork exactly and its safety check needs a recording; one short recording plus a candidate rule (ticket 13) settles it.
+- [Baseline first launches of the seven compiled games](issues/01-baseline-first-launches.md): skipped on 2026-11-20 with no measurements; the only figures on record are two older sessions (CONTROL 0 play compiles, Onimusha 2,422).
 
 ## Not yet specified
 
-- Per-game analysis of the baseline: once ticket 01's numbers exist, each game whose first launch had play compiles needs its own diagnosis. How many such tickets, and of what kind, depends on the results and on ticket 02's classification.
+- Per-game diagnoses of play compiles: the baseline was skipped, so these can only be specified once a game's first launch is measured.
 - Whether startup compiles deserve a later effort of their own (CONTROL Resonant's 11/10 launch: 184 startup compiles, 0 play compiles).
 - Whether Kindling could learn which `.asi` files an ASI loader loads (Ready or Not), instead of asking for a rename: not sharp until a loader is identified.
 
