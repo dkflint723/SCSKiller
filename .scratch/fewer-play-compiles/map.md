@@ -32,6 +32,7 @@ A ranked build spec of Kindling changes that cut **play compiles** on this PC (W
 - [Whether PEAK should run on DirectX 11](issues/11-peak-directx-11-route.md): PEAK's build does offer DirectX 11; the spec won't suggest DirectX 11 to skip recording, and no route was chosen for PEAK itself (the user had no preference), so this effort changes nothing for it.
 - [What a launch during a driver-update rebuild should do](issues/12-launch-during-rebuild.md): three spec items: rebuild the most recently played games first, a notice when a game still waiting on its driver-update rebuild starts, and per-game Skip or When idle in the driver-update toast.
 - [Whether Resident Evil Requiem's engine carries its fork at plan time](issues/14-requiem-fork-at-plan-time.md): no, because the 10/08 build Windows starts at sign-in writes engines without a fork; a current build restores it once it detects the game again, so the Requiem rule test must run under a current build.
+- [Test a candidate Requiem rule against a short recording](issues/13-test-re9-rule.md): skipped on 2026-11-20 with no recording, so no `re9` rule is shown safe and Requiem stays recording-only for now; a later recording could still run it.
 
 ## Not yet specified
 
