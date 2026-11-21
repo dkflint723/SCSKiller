@@ -33,12 +33,11 @@ A ranked build spec of Kindling changes that cut **play compiles** on this PC (W
 - [What a launch during a driver-update rebuild should do](issues/12-launch-during-rebuild.md): three spec items: rebuild the most recently played games first, a notice when a game still waiting on its driver-update rebuild starts, and per-game Skip or When idle in the driver-update toast.
 - [Whether Resident Evil Requiem's engine carries its fork at plan time](issues/14-requiem-fork-at-plan-time.md): no, because the 10/08 build Windows starts at sign-in writes engines without a fork; a current build restores it once it detects the game again, so the Requiem rule test must run under a current build.
 - [Test a candidate Requiem rule against a short recording](issues/13-test-re9-rule.md): skipped on 2026-11-20 with no recording, so no `re9` rule is shown safe and Requiem stays recording-only for now; a later recording could still run it.
+- [Rank the gaps into the build spec](issues/08-rank-gaps-into-spec.md): five items in [the build spec](spec.md), led by rebuilding the most recently played games first; none is measured to cut play compiles, and the next step is measuring first launches with the two counting items in place.
 
 ## Not yet specified
 
-- Per-game diagnoses of play compiles: the baseline was skipped, so these can only be specified once a game's first launch is measured.
-- Whether startup compiles deserve a later effort of their own (CONTROL Resonant's 11/10 launch: 184 startup compiles, 0 play compiles).
-- Whether Kindling could learn which `.asi` files an ASI loader loads (Ready or Not), instead of asking for a rename: not sharp until a loader is identified.
+Nothing. Per-game diagnoses wait for measured first launches, the next step [the build spec](spec.md) names; the spec lists the ASI loader for Ready or Not as left out.
 
 ## Out of scope
 
@@ -48,3 +47,4 @@ A ranked build spec of Kindling changes that cut **play compiles** on this PC (W
 - Pull requests to upstream SCSKiller.
 - Measuring on Linux or AMD hardware.
 - Working out a game's file format from its files.
+- Startup compiles (CONTROL Resonant's 11/10 launch: 184 startup compiles, 0 play compiles): they don't count as stutters here; a possible later effort of its own.
