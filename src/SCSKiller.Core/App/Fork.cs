@@ -14,6 +14,12 @@ public static class ForkBuild
     /// <summary>The name this build goes by, and its User-Agent product.</summary>
     public const string Name = "Kindling";
     public const string Product = Name;
+    /// <summary>The installer's package id (vpk pack --packId): its own install folder and uninstall entry, apart from an official
+    /// SCSKiller's (SCSKiller.App). Both still share the data folder, the start-with-Windows Run value and the driver-update task.</summary>
+    public const string PackId = "Kindling";
+    /// <summary>An installed copy checks no feed: the only feeds are SCSKiller's, signed for its own releases. A newer Kindling
+    /// installer updates it.</summary>
+    public const bool SelfUpdates = false;
     /// <summary>The User-Agent comment in place of the channel.</summary>
     public const string Comment = "unofficial fork of SCSKiller";
     public const string UploadDevice = "upload-fork.dat";

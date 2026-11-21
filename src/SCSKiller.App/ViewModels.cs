@@ -2024,7 +2024,7 @@ public sealed class AccountVm : Bindable
     string Chosen => UpdateChannels.Effective(App.Core.Settings.UpdateChannel, AppVersion.Current.Channel, A.Status?.Ent);
     List<string> labels = [];
     public List<string> ChannelLabels => labels.SequenceEqual(Offered.Select(c => ChannelNames[c])) ? labels : labels = Offered.Select(c => ChannelNames[c]).ToList();   // same list: the ComboBox keeps its selection
-    public bool ShowsChannels => A.SignedIn && Offered.Count > 1;
+    public bool ShowsChannels => Updater.Updates && A.SignedIn && Offered.Count > 1;   // a channel only picks what the updater installs
     public bool CanPickChannel => !Updater.Restarting;
     public bool CanSignOut => Idle && !Updater.Restarting;   // signing out can change the channel a restart applies
     public int ChannelIndex
@@ -2039,7 +2039,7 @@ public sealed class AccountVm : Bindable
         }
     }
     /// <summary>"Go back to stable now": on an installed pre-release build, whatever the account.</summary>
-    public bool OffersBackToStable => Updater.Installed && AppVersion.Current.Channel != UpdateChannels.Stable;
+    public bool OffersBackToStable => Updater.Updates && AppVersion.Current.Channel != UpdateChannels.Stable;
     public bool ShowsUpdates => ShowsChannels || OffersBackToStable;
     public string ChannelNote => Updater.Checking ? "Checking for updates…"
         : Updater.Ready is { } v ? AutoInstall.ReadyNote(v, Updater.InstallsAutomatically)

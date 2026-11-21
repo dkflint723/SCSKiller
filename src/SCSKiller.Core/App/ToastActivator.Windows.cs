@@ -8,7 +8,7 @@ namespace SCSKiller.Core.App;
 public static class ToastActivator
 {
     /// <summary>Velopack's shortcuts carry "velopack." + packId as their AUMID, and the toasts of an app started from them too.</summary>
-    public const string VelopackAumid = "velopack.SCSKiller.App";
+    public const string VelopackAumid = "velopack." + ForkBuild.PackId;
 
     /// <summary>Points the activator of each of <paramref name="aumids"/> at <paramref name="exe"/>, its arguments kept, when
     /// it starts some copy of SCSKiller.exe: another app's class is never touched. <paramref name="classes"/> is

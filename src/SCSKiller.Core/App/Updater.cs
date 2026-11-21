@@ -240,14 +240,17 @@ public static class Updater
     /// failure isn't kept, the next use tries again.</summary>
     public static Installation Installation => Detected.Value;
 
-    /// <summary>Velopack installed this copy, and the updater runs.</summary>
+    /// <summary>Velopack installed this copy: sign-in, notifications and Update.exe's hooks treat it as installed.</summary>
     public static bool Installed => Installation.UpdatesItself;
+
+    /// <summary>...and the updater checks, downloads and applies (<see cref="Installation.ChecksForUpdates"/>): never in Kindling.</summary>
+    public static bool Updates => Installation.ChecksForUpdates;
 
     /// <summary>At app start (real data only): check soon and every hour.</summary>
     public static void Start()
     {
         if (Installation.UpdatedElsewhere) StandDown();
-        if (!Installed) return;
+        if (!Updates) return;
         // not in the start's busy first seconds, and not again right after the start's own check, which a failure retries here
         timer = new Timer(_ => { if (!ReadRecently()) _ = CheckAsync(); }, null, TimeSpan.FromSeconds(30), UpdateFeeds.CheckEvery);
     }
@@ -271,7 +274,7 @@ public static class Updater
     /// game or quits, the update waits as well.</summary>
     public static async Task ApplyAtStartAsync(string[] args)
     {
-        if (!Installed) return;
+        if (!Updates) return;
         var marked = Busy.Marked(DataDir);
         if (Staged() is { } d)
             switch (d.S.AtStart(AppVersion.Current, marked))
@@ -331,7 +334,7 @@ public static class Updater
     /// "Go back to stable now", the stable feed with a downgrade allowed once.</summary>
     public static async Task CheckAsync(bool backToStable = false)
     {
-        if (!Installed) return;
+        if (!Updates) return;
         if (!await One.WaitAsync(backToStable ? Timeout.InfiniteTimeSpan : TimeSpan.Zero)) return;   // the user's click waits for a running check
         (Checking, Problem, UpToDate) = (true, null, false);
         Changed?.Invoke();

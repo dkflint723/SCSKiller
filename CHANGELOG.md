@@ -4,6 +4,12 @@ All notable changes to the SCSKiller app and command line. Versions follow [Sema
 
 ## [Unreleased]
 
+### Installer (Kindling, this unofficial build)
+
+- **Kindling has its own installer**, under its own name: its own install folder and uninstall entry, apart from an
+  official SCSKiller's, with the same data folder. An installed Kindling doesn't check for updates (the only update feeds
+  are SCSKiller's); About says a newer Kindling installer updates it, and Account shows no update channels.
+
 ### Rebuilds after a driver update (Kindling, this unofficial build)
 
 - **The games you played most recently rebuild first** after a GPU driver update, instead of in the library's order;

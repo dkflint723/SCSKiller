@@ -94,8 +94,11 @@ public sealed class AboutVm : Bindable
         Changed();
     }
 
-    // "Check for updates": every installed build (the design data shows it too); the state of the update next to it.
-    public bool ShowsCheck { get; } = Updater.Installed || App.Core is Design.FakeScsKiller;
+    // "Check for updates": every installed build that checks (the design data shows it too); the state of the update next to it.
+    public bool ShowsCheck { get; } = Updater.Updates || App.Core is Design.FakeScsKiller;
+    // an installed Kindling checks no feed: where its updates come from instead (Installation.UpdatesFrom)
+    public string? UpdatesFrom { get; } = Updater.Installed ? Updater.Installation.UpdatesFrom : null;
+    public bool HasUpdatesFrom => UpdatesFrom != null;
     public bool ShowsAutoInstall => ShowsCheck && Updater.Channel != UpdateChannels.Internal;
     public bool CanCheck => !Updater.Checking && !Updater.Restarting;
     public string UpdateNote => Updater.Downloading is { } d ? $"Downloading SCSKiller {d}…"

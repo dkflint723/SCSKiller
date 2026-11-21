@@ -111,7 +111,7 @@ public sealed class AccountVm : Bindable
         }
     }
     /// <summary>"Go back to stable now": on an installed pre-release build, whatever the account.</summary>
-    public bool OffersBackToStable => Wired && Updater.Installed && AppVersion.Current.Channel != UpdateChannels.Stable;
+    public bool OffersBackToStable => Wired && Updater.Updates && AppVersion.Current.Channel != UpdateChannels.Stable;
     public bool ShowsUpdates => Entitled || OffersBackToStable || UpdatesFrom != null;
     public string ChannelNote => UpdatesFrom ?? (Updater.Checking ? "Checking for updates…"
         : Wired && Updater.Ready is { } v ? AutoInstall.ReadyNote(v, Updater.InstallsAutomatically)

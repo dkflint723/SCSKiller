@@ -153,11 +153,16 @@ public sealed record Installation(InstallKind Kind, string? Manager = null)
     /// <summary>A Flatpak remote or a package manager updates it: the updater never runs.</summary>
     public bool UpdatedElsewhere => Kind is InstallKind.Flatpak or InstallKind.Package;
 
+    /// <summary>Velopack installed it and the updater checks for updates: not in Kindling (<see cref="ForkBuild.SelfUpdates"/>),
+    /// whose installed copy still is one (<see cref="UpdatesItself"/>: sign-in, notifications) but never reads a feed.</summary>
+    public bool ChecksForUpdates => UpdatesItself && ForkBuild.SelfUpdates;
+
     /// <summary>The line the app shows in place of its update check; null where the updater runs, or nothing updates.</summary>
     public string? UpdatesFrom => Kind switch
     {
         InstallKind.Flatpak => "Updates come from your software store.",
         InstallKind.Package => "Updates come from your package manager.",
+        _ when UpdatesItself && !ChecksForUpdates => $"Updates come from a newer {ForkBuild.Name} installer.",
         _ => null,
     };
 

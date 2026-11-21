@@ -24,6 +24,7 @@
                             <Button Content="Check for updates" Click="OnCheckForUpdates" IsEnabled="{x:Bind Vm.CanCheck, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind Vm.UpdateNote, Mode=OneWay}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextWrapping="Wrap" />
                         </StackPanel>
+                        <TextBlock Text="{x:Bind Vm.UpdatesFrom}" Visibility="{x:Bind Vm.HasUpdatesFrom}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
                         <CheckBox IsChecked="{x:Bind Vm.InstallUpdatesAutomatically, Mode=TwoWay}" Visibility="{x:Bind Vm.ShowsAutoInstall, Mode=OneWay}"
                                   AutomationProperties.Name="Install updates automatically">
                             <StackPanel Spacing="2">

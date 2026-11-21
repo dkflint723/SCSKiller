@@ -100,7 +100,7 @@ public sealed class AboutVm : Bindable
 
     // "Check for updates": every build Velopack installed (the design data shows it too); the state of the update next to it.
     // Installed builds a Velopack manager, which needs the locator the app's start sets: the design data never asks.
-    public bool ShowsCheck { get; } = Host.Design != null || (Wired && Updater.Installed);
+    public bool ShowsCheck { get; } = Host.Design != null || (Wired && Updater.Updates);
     /// <summary>A Flatpak's or a package's line in place of the check.</summary>
     public string? UpdatesFrom { get; } = Wired ? Updater.Installation.UpdatesFrom : null;
     public bool UpdatedElsewhere => UpdatesFrom != null;
