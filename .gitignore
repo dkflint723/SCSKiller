@@ -14,6 +14,7 @@ out/
 *.log
 *.csv
 !tests/SCSKiller.Tests/Fixtures/**/*.csv
+!tests/Kindling.Checks/Fixtures/**/*.csv
 bin/
 obj/
 .claude/

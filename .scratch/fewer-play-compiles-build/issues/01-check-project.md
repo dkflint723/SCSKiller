@@ -6,6 +6,10 @@
 
 **Status:** ready-for-agent
 
-- [ ] The project is tracked by git and builds against the current Core.
-- [ ] One command runs it; the run prints its exit code and the number of checks run, and a run of 0 checks fails.
-- [ ] The first check pins today's first-launch figures from a fixture session log, and fails when an expected figure is changed (shown once by breaking it).
+- [x] The project is tracked by git and builds against the current Core.
+- [x] One command runs it; the run prints its exit code and the number of checks run, and a run of 0 checks fails.
+- [x] The first check pins today's first-launch figures from a fixture session log, and fails when an expected figure is changed (shown once by breaking it).
+
+## Comments
+
+Built on 2026-11-21. Seam agreed with the user: the session log reader (`SessionLog.Read` on a fixture), not the status command. `dotnet run -c Release --project tests/Kindling.Checks`: 5 checks run, 0 failing, exit 0. With the expected hits changed from 3 to 4: 1 failing, exit 1. With a filter matching nothing: 0 run, exit 1. The project isn't in `SCSKiller.slnx`, so the product build is unchanged; it builds Core through its own project reference.
