@@ -121,6 +121,22 @@ public sealed partial class LibraryPage : UserControl
         FitRowsSoon();
     }
 
+    // A game waiting on its driver-update rebuild: its Later menu, for the game of the row the button is on
+    void OnLaterOpening(object? sender, EventArgs _)
+    {
+        var menu = (MenuFlyout)sender!;
+        var id = RowOf(menu.Target).Id;
+        menu.Items.Clear();
+        var idle = new MenuItem { Header = "Compile when idle" };
+        ToolTip.SetTip(idle, "Starts once you've been away from the PC for a while");
+        idle.Click += (_, e) => { e.Handled = true; Host.Core.EnqueueWhenIdle(id); Vm.Refresh(); FitRowsSoon(); };
+        menu.Items.Add(idle);
+        var skip = new MenuItem { Header = "Skip for this driver" };
+        ToolTip.SetTip(skip, "Not offered again until the next driver or game update. Add to queue still rebuilds it.");
+        skip.Click += (_, e) => { e.Handled = true; Host.Core.DismissStale(id); Vm.Refresh(); FitRowsSoon(); };
+        menu.Items.Add(skip);
+    }
+
     void OnDismissGpuNotice(object? _, RoutedEventArgs __) => Vm.DismissGpuNotice();
 
     void OnSortName(object? _, RoutedEventArgs __) => Vm.SortBy(LibrarySort.NameAscending, LibrarySort.NameDescending);

@@ -358,6 +358,12 @@
                                             <Button Content="Record" Style="{StaticResource WarnButton}" Visibility="{x:Bind IsRecord}" IsEnabled="{x:Bind CanRecord}" Click="OnRecord" />
                                             <Button Content="Why?" Visibility="{x:Bind IsWhy}" Click="OnWhy" />
                                         </Grid>
+                                        <DropDownButton Content="Later" Visibility="{x:Bind IsLater}" AutomationProperties.Name="Later: compile when idle, or skip for this driver"
+                                                        ToolTipService.ToolTip="Compile it when the PC is idle, or skip it for this driver">
+                                            <DropDownButton.Flyout>
+                                                <MenuFlyout Placement="Bottom" Opening="OnLaterOpening" />
+                                            </DropDownButton.Flyout>
+                                        </DropDownButton>
                                     </StackPanel>
                                 </Grid>
                             </Grid>

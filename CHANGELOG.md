@@ -10,6 +10,8 @@ All notable changes to the SCSKiller app and command line. Versions follow [Sema
   games never played follow. A game updated since its last compile still counts by its last run.
 - **A notification says when a game starts before its rebuild**, so its stutter isn't a surprise. Not for games that
   need compiling again for other reasons.
+- **A game waiting on its rebuild has a Later menu** in the Library, beside Add to queue: compile it when idle, or skip
+  it for this driver. A skipped game's row says so, and Add to queue still rebuilds it.
 
 ### First-launch figures (Kindling, this unofficial build)
 

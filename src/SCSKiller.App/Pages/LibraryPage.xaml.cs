@@ -67,6 +67,22 @@ public sealed partial class LibraryPage : Page
         Vm.Refresh();
     }
 
+    // A game waiting on its driver-update rebuild: its Later menu, for the game of the row the button is on
+    void OnLaterOpening(object sender, object _)
+    {
+        var menu = (MenuFlyout)sender;
+        var id = RowOf(menu.Target).Id;
+        menu.Items.Clear();
+        var idle = new MenuFlyoutItem { Text = "Compile when idle" };
+        ToolTipService.SetToolTip(idle, "Starts once you've been away from the PC for a while");
+        idle.Click += (_, _) => { App.Core.EnqueueWhenIdle(id); Vm.Refresh(); };
+        menu.Items.Add(idle);
+        var skip = new MenuFlyoutItem { Text = "Skip for this driver" };
+        ToolTipService.SetToolTip(skip, "Not offered again until the next driver or game update. Add to queue still rebuilds it.");
+        skip.Click += (_, _) => { App.Core.DismissStale(id); Vm.Refresh(); };
+        menu.Items.Add(skip);
+    }
+
     void OnDismissGpuNotice(InfoBar _, object __) => Vm.DismissGpuNotice();
 
     void OnSortName(object _, RoutedEventArgs __) => Vm.SortBy(LibrarySort.NameAscending, LibrarySort.NameDescending);

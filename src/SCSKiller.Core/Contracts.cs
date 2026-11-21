@@ -782,6 +782,11 @@ public interface IScsKiller
     IReadOnlyList<GameState> DriverStaleGames();
     /// <summary>The user chose Skip: don't offer the current stale set again until the driver changes.</summary>
     void DismissStale();
+    /// <summary>The user skipped one game in the Library: not offered again for this driver and game build, as
+    /// <see cref="DismissStale()"/> does for every stale game; the other games' skips stay as they were.</summary>
+    void DismissStale(string gameId);
+    /// <summary>The games waiting on a driver-update rebuild that the user skipped for this driver and game build.</summary>
+    IReadOnlySet<string> SkippedStaleGames();
     /// <summary>Ask mode and a driver-stale game (<see cref="DriverStaleGames"/>) the user hasn't skipped for this driver/game build.</summary>
     bool ShouldNotifyStale();
     /// <summary>Registers (Ask/WhenIdle) or removes (Off) the sign-in task that checks for driver updates. Call only

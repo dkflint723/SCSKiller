@@ -373,6 +373,8 @@ public sealed class FakeScsKiller : IScsKiller
     public IReadOnlyList<GameState> StaleGames() { lock (gate) return games.Where(g => g.Status == GameStatus.Stale).ToList(); }
     public IReadOnlyList<GameState> DriverStaleGames() => StaleGames().Where(g => g.WarmedDriverVersion != vendor.Gpu.DriverVersion).ToList();
     public void DismissStale() { }
+    public void DismissStale(string gameId) { }
+    public IReadOnlySet<string> SkippedStaleGames() => new HashSet<string>();
     public bool QueueRunning => running;
     public bool Compiling => Queue.Any(Format.Running);
     public (bool Stored, IReadOnlyList<string> Refused) SetEncryptionKey(string gameId, string key) => (false, [ScsKiller.KeyRefused]);

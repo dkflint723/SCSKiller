@@ -4720,13 +4720,44 @@ public sealed partial class ScsKiller : IScsKiller
 
     public void DismissStale() => Store.SaveDismissed(StaleGames().ToDictionary(s => s.Game.Id, StaleKey));
 
+    public void DismissStale(string gameId)
+    {
+        GameState? s;
+        lock (_lock) s = _games.FirstOrDefault(g => g.Game.Id == gameId);
+        if (s != null) Store.SaveDismissed(SkipOne(Store.LoadDismissed(), gameId, StaleKey(s)));
+    }
+
+    public IReadOnlySet<string> SkippedStaleGames()
+    {
+        var skipped = Store.LoadDismissed();
+        List<GameState> stale;
+        lock (_lock) stale = _games.Where(s => WaitsOnRebuild(s, _driverStale.GetValueOrDefault(s.Game.Id))).ToList();
+        return stale.Where(s => Skipped(skipped, s.Game.Id, StaleKey(s))).Select(s => s.Game.Id).ToHashSet();
+    }
+
+    /// <summary><paramref name="dismissed"/> with <paramref name="gameId"/> skipped for <paramref name="key"/> (<see cref="StaleKey"/>),
+    /// the other games' skips as they were.</summary>
+    internal static Dictionary<string, string> SkipOne(IReadOnlyDictionary<string, string> dismissed, string gameId, string key) =>
+        new(dismissed) { [gameId] = key };
+
+    /// <summary>A Library row's Later menu (compile when idle, or skip for this driver) beside Add to queue: a game waiting on its
+    /// driver-update rebuild (<paramref name="waitsOnRebuild"/>, <see cref="WaitsOnRebuild"/>) that isn't queued yet.</summary>
+    public static bool ShowsLater(GameState s, bool waitsOnRebuild, bool queued) => waitsOnRebuild && !queued && s.Status == GameStatus.Stale && !s.CompileUnreached;
+
+    /// <summary>A Library row's note for a game waiting on its driver-update rebuild that the user skipped for this driver, until
+    /// it is queued after all (<paramref name="queued"/>); null otherwise.</summary>
+    public static string? SkippedRebuildNote(bool waitsOnRebuild, bool skipped, bool queued) => waitsOnRebuild && skipped && !queued ? "Skipped for this driver" : null;
+
+    /// <summary>The game was skipped (<see cref="DismissStale()"/>, <see cref="DismissStale(string)"/>) for this driver and game build.</summary>
+    internal static bool Skipped(IReadOnlyDictionary<string, string> dismissed, string gameId, string key) => dismissed.TryGetValue(gameId, out var k) && k == key;
+
     /// <summary>The driver-update notification decision: Ask mode and a driver-stale game that wasn't skipped (DismissStale)
     /// for this driver and game build. StaleGames() keeps listing skipped games for the UI.</summary>
     public bool ShouldNotifyStale()
     {
         if (Settings.OnDriverUpdate != DriverUpdateMode.Ask) return false;
         var skipped = Store.LoadDismissed();
-        return DriverStaleGames().Any(s => !skipped.TryGetValue(s.Game.Id, out var k) || k != StaleKey(s));
+        return DriverStaleGames().Any(s => !Skipped(skipped, s.Game.Id, StaleKey(s)));
     }
 
     /// <summary>Registers the logon/idle re-warm task (it runs the published CLI) for Ask and WhenIdle, removes it for Off;

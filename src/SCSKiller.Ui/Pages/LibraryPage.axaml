@@ -400,6 +400,12 @@
                                                                     <Button Content="Record" Classes="Warn" IsVisible="{Binding IsRecord}" IsEnabled="{Binding CanRecord}" Click="OnRecord" />
                                                                     <Button Content="Why?" IsVisible="{Binding IsWhy}" Click="OnWhy" />
                                                                 </Panel>
+                                                                <DropDownButton Content="Later" IsVisible="{Binding IsLater}" AutomationProperties.Name="Later: compile when idle, or skip for this driver"
+                                                                                ToolTip.Tip="Compile it when the PC is idle, or skip it for this driver">
+                                                                    <DropDownButton.Flyout>
+                                                                        <MenuFlyout Placement="Bottom" Opening="OnLaterOpening" />
+                                                                    </DropDownButton.Flyout>
+                                                                </DropDownButton>
                                                             </StackPanel>
                                                         </Grid>
                                                     </Grid>

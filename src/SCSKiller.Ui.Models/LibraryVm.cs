@@ -12,7 +12,7 @@ public sealed record TagChip(string Text, string Tip, double Width = 90);   // W
 
 /// <summary>A game's row in the Library. The list keeps one row per game and <see cref="Update"/>s it in place, so the
 /// row's container, the scroll position and hover survive a re-evaluation.</summary>
-public sealed class GameRow(GameState s, bool queued = false, bool compiling = false) : Bindable
+public sealed class GameRow(GameState s, bool queued = false, bool compiling = false, bool rebuild = false, bool skipped = false) : Bindable
 {
     static readonly uint[] Tiles = [0xFF3B4A8C, 0xFF6B3B5E, 0xFF2F6B4F, 0xFF2F5F73, 0xFF7A4A2A, 0xFF5A6B2F, 0xFF3D5566, 0xFF5C3B7A];
 
@@ -121,7 +121,7 @@ public sealed class GameRow(GameState s, bool queued = false, bool compiling = f
     /// <summary>The row's note under the status: a few words (<see cref="Format.ShortNote"/>); null when the status says it all.</summary>
     public string? Note => Format.ShortNote(s);
     // a mod the compile runs through takes the note's place; the tooltip keeps the full reason
-    string? ListNote => s.ShaderModLayer ? $"{(s.Status == GameStatus.Warmed ? "Compiled" : "Compiles")} through {s.ShaderMod}" : Note;
+    string? ListNote => ScsKiller.SkippedRebuildNote(rebuild, skipped, queued) ?? (s.ShaderModLayer ? $"{(s.Status == GameStatus.Warmed ? "Compiled" : "Compiles")} through {s.ShaderMod}" : Note);
     public string RowNote => Playing ? "Playing now" + (ListNote is { } n ? " · " + n : "") : fold ?? ListNote ?? "";
     string? fold;
     /// <summary>A fold's share moved: only a row whose line changed updates.</summary>
@@ -144,6 +144,8 @@ public sealed class GameRow(GameState s, bool queued = false, bool compiling = f
     public bool InAddAllReady => ScsKiller.InAddAllReady(s);
     public bool IsAdd => s.Status is GameStatus.Ready or GameStatus.Stale && !s.CompileUnreached;
     public string AddText => queued ? "In queue" : "Add to queue";
+    /// <summary>The Later menu beside Add to queue: compile when idle, or skip for this driver (<see cref="ScsKiller.ShowsLater"/>).</summary>
+    public bool IsLater => ScsKiller.ShowsLater(s, rebuild, queued);
     public bool CanAdd => !queued;
     public bool IsRecord => s.Status == GameStatus.NeedsRecording && !s.RecorderInstalled && s.NoStutter == null && !ScsKiller.NeedsOfflineSession(s) && !ScsKiller.NeedsSteamStart(s) && !s.RiskEligible && !Shared && !ScsKiller.CheckingAntiCheat(s) && !AmdVkAntiCheat;
     bool AmdVkAntiCheat => s.StatusReason == ScsKiller.AmdVkAntiCheatReason;   // its page, where an own-risk session is offered
@@ -164,11 +166,11 @@ public sealed class GameRow(GameState s, bool queued = false, bool compiling = f
 
     /// <summary>The game's latest state; no change raised when it is the one shown. A re-evaluated state is unequal even
     /// with nothing new (its lists are other instances): the bindings then set the same values again, which shows nothing.</summary>
-    public void Update(GameState now, bool nowQueued, bool nowCompiling)
+    public void Update(GameState now, bool nowQueued, bool nowCompiling, bool nowRebuild = false, bool nowSkipped = false)
     {
         var icon = Host.Icons.Get(now.Game.ExePath);
-        if (now == s && nowQueued == queued && nowCompiling == compiling && icon == Icon) return;
-        (s, queued, compiling, Icon) = (now, nowQueued, nowCompiling, icon);
+        if (now == s && nowQueued == queued && nowCompiling == compiling && nowRebuild == rebuild && nowSkipped == skipped && icon == Icon) return;
+        (s, queued, compiling, rebuild, skipped, Icon) = (now, nowQueued, nowCompiling, nowRebuild, nowSkipped, icon);
         CanLaunch = BeforeAfterUi.Launchable(s);
         // a new list makes the row build its chips again
         if (TagsOf(s) is var tags && !tags.SequenceEqual(Tags)) Tags = tags;
@@ -386,12 +388,16 @@ public sealed class LibraryVm : Bindable
         var list = Library.Sorted(core.Games, sort).ToList();
         var queue = core.Queue.Where(q => !q.PlanCheck).ToList();
         var queued = queue.Where(Fmt.Active).Select(q => q.GameId).ToHashSet();
+        // games waiting on a driver-update rebuild, for the Later menu and the skipped note: none read while none waits
+        var rebuild = core.DriverStaleGames().Select(s => s.Game.Id).ToHashSet();
+        var skipped = rebuild.Count > 0 ? core.SkippedStaleGames() : new HashSet<string>();
         var rows = Games.ToDictionary(r => r.Id);
         Games = [.. list.Select(g =>
         {
             bool q = queued.Contains(g.Game.Id), compiling = Fmt.CompilingSoon(queue, g.Game.Id);
-            if (!rows.TryGetValue(g.Game.Id, out var row)) return new GameRow(g, q, compiling);
-            row.Update(g, q, compiling);
+            bool r = rebuild.Contains(g.Game.Id), k = skipped.Contains(g.Game.Id);
+            if (!rows.TryGetValue(g.Game.Id, out var row)) return new GameRow(g, q, compiling, r, k);
+            row.Update(g, q, compiling, r, k);
             return row;
         })];
         foreach (var shown in Games) shown.ShowFold();
