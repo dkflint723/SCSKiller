@@ -10,6 +10,7 @@ RebuildOrderChecks.Run(checker);
 FailedKeysChecks.Run(checker);
 RebuildNoticeChecks.Run(checker);
 PerGameSkipChecks.Run(checker);
+NeedsRebuildingChecks.Run(checker);
 
 var code = checker.Run == 0 || checker.Failed > 0 ? 1 : 0;
 Console.WriteLine($"checks run: {checker.Run}, failing: {checker.Failed}, exit code: {code}");

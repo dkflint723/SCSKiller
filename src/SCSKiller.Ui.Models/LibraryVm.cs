@@ -216,7 +216,7 @@ public sealed class LibraryVm : Bindable
     string filter = "";
     public string Filter { get => filter; set { if (value.Trim() != filter) { filter = value.Trim(); ApplyFilter(); Changed(); } } }
     LibraryShow show;
-    public static readonly string[] ShowLabels = ["All games", "Not supported", "Ready to compile", "Compiled", $"Compiled by {ForkBuild.Name}"];
+    public static readonly string[] ShowLabels = ["All games", "Not supported", "Ready to compile", "Compiled", $"Compiled by {ForkBuild.Name}", "Needs rebuilding"];
     public int ShowIndex { get => (int)show; set { if (value >= 0 && (LibraryShow)value != show) { show = (LibraryShow)value; ApplyFilter(); Changed(); } } }
     int shown, unsupportedHidden;   // unsupportedHidden: matching the search and the view, left out by Settings.HideUnsupported
     public bool Filtering => filter.Length > 0 || show != LibraryShow.All;
@@ -327,7 +327,7 @@ public sealed class LibraryVm : Bindable
     };
     public string DriverModeNote => !CanChangeDriverMode ? "Games to rebuild show as Needs rebuilding" : DriverUpdateChoice.Of(Host.Core.Settings) switch
     {
-        0 => "A notification offers compile now, when idle, or skip",
+        0 => "A notification offers compile now, when idle, skip, or choose per game",
         1 => Host.Platform.IdleRebuildNote,
         2 => "Rebuilds on its own, paused while a game runs",
         _ => "Rebuild games yourself from the Library",

@@ -12,6 +12,8 @@ All notable changes to the SCSKiller app and command line. Versions follow [Sema
   need compiling again for other reasons.
 - **A game waiting on its rebuild has a Later menu** in the Library, beside Add to queue: compile it when idle, or skip
   it for this driver. A skipped game's row says so, and Add to queue still rebuilds it.
+- **The driver-update notification has a Choose per game button.** It opens the Library on its new "Needs rebuilding"
+  view, where each game has its own Later menu.
 
 ### First-launch figures (Kindling, this unofficial build)
 

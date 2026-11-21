@@ -31,6 +31,13 @@ public sealed partial class LibraryPage : Page
         };
     }
 
+    // the driver-update notification's Choose per game opens it on Needs rebuilding (LibraryShow)
+    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        if (e.Parameter is LibraryShow show) Vm.ShowIndex = (int)show;
+    }
+
     void OnSearch(AutoSuggestBox box, AutoSuggestBoxTextChangedEventArgs _) => Vm.Filter = box.Text;
 
     void OnSearchKey(object _, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)

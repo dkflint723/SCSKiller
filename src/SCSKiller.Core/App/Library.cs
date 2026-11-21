@@ -4,18 +4,20 @@ namespace SCSKiller.Core.App;
 public enum LibrarySort { Status, NameAscending, NameDescending, PipelinesDescending, PipelinesAscending, CacheDescending, CacheAscending }
 
 /// <summary>The Library's status filter.</summary>
-public enum LibraryShow { All, NotSupported, ReadyToCompile, Compiled, CompiledByScsKiller }
+public enum LibraryShow { All, NotSupported, ReadyToCompile, Compiled, CompiledByScsKiller, NeedsRebuilding }
 
 public static class Library
 {
     /// <summary>Not supported: <see cref="GameStatus.Unsupported"/>. Ready to compile: Ready or Stale, as the summary counts
     /// them. Compiled by SCSKiller: a complete compile of SCSKiller's is on record (<see cref="GameState.WarmedAt"/>), for
     /// this driver and build or an older one. Compiled: that, or the driver cache holds pipelines the game compiled itself
-    /// while it ran (<see cref="GameState.CacheOnDisk"/> above 0).</summary>
+    /// while it ran (<see cref="GameState.CacheOnDisk"/> above 0). Needs rebuilding: Stale, the rows that say so, which the
+    /// driver-update notification's Choose per game opens.</summary>
     public static bool Shows(GameState s, LibraryShow show) => show switch
     {
         LibraryShow.NotSupported => s.Status == GameStatus.Unsupported && !ScsKiller.IsUnchecked(s),
         LibraryShow.ReadyToCompile => s.Status is GameStatus.Ready or GameStatus.Stale,
+        LibraryShow.NeedsRebuilding => s.Status == GameStatus.Stale,
         LibraryShow.CompiledByScsKiller => s.WarmedAt != null,
         LibraryShow.Compiled => s.WarmedAt != null || s.CacheOnDisk > 0,
         _ => true,

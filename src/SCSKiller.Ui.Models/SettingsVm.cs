@@ -256,8 +256,8 @@ public sealed class SettingsVm : Bindable
     public static string StartNote { get; } = OperatingSystem.IsWindows() ? "It waits in the notification area, next to the clock, to offer a rebuild after a driver update."
         : "It waits in the background to offer a rebuild after a driver update.";
     // no sign-in task on Linux: the running app notifies
-    public static string AskNote { get; } = OperatingSystem.IsWindows() ? "A notification offers Compile now, When idle, or Skip. Nothing starts on its own."
-        : "While Kindling runs, a notification offers Compile now, When idle, or Skip.";
+    public static string AskNote { get; } = OperatingSystem.IsWindows() ? "A notification offers Compile now, When idle, Skip, or Choose per game. Nothing starts on its own."
+        : "While Kindling runs, a notification offers Compile now, When idle, Skip, or Choose per game.";
     // Linux has no input idle time: the background compile starts at once and pauses only for a game
     public static string WhenIdleNote { get; } = OperatingSystem.IsWindows() ? "Stops the moment you touch the mouse or keyboard and picks up where it left off."
         : "Rebuilds in the background and pauses while a game runs.";

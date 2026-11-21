@@ -13,11 +13,14 @@ using SCSKiller.Ui.Models;
 
 namespace SCSKiller.Ui.Pages;
 
-public sealed partial class LibraryPage : UserControl
+public sealed partial class LibraryPage : UserControl, INavigable
 {
     public LibraryVm Vm { get; } = new();
     readonly Coalesced refresh, step;
     bool shiftOnPress;
+
+    // the driver-update notification's Choose per game opens it on Needs rebuilding (LibraryShow)
+    public void NavigatedTo(object? arg) { if (arg is LibraryShow show) Vm.ShowIndex = (int)show; }
 
     public LibraryPage()
     {

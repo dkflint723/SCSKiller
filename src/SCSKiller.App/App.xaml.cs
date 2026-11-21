@@ -728,6 +728,7 @@ public partial class App : Application
             .AddButton(new AppNotificationButton("Compile now").AddArgument("action", "now"))
             .AddButton(new AppNotificationButton("When idle").AddArgument("action", "idle"))
             .AddButton(new AppNotificationButton("Skip").AddArgument("action", "skip"))
+            .AddButton(new AppNotificationButton("Choose per game").AddArgument("action", "choose"))
             .BuildNotification();
     }
 
@@ -823,6 +824,13 @@ public partial class App : Application
                 break;
             case "idle":
                 AfterScan(() => { foreach (var id in Ids()) Core.EnqueueWhenIdle(id); });
+                break;
+            case "choose":   // the games that need rebuilding, each with its own Later menu
+                AfterScan(() =>
+                {
+                    Main.Navigate(typeof(LibraryPage), LibraryShow.NeedsRebuilding);
+                    ShowWindow();
+                });
                 break;
             case "skip":
                 AfterScan(() =>

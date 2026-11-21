@@ -99,7 +99,7 @@
                             <RadioButton AutomationProperties.Name="Ask me">
                                 <StackPanel Spacing="2">
                                     <TextBlock Text="Ask me" />
-                                    <TextBlock Text="A notification offers Compile now, When idle, or Skip. Nothing starts on its own." Style="{StaticResource Caption}" />
+                                    <TextBlock Text="A notification offers Compile now, When idle, Skip, or Choose per game. Nothing starts on its own." Style="{StaticResource Caption}" />
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton AutomationProperties.Name="Automatically, only while the PC is idle">

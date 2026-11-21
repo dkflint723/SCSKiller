@@ -24,7 +24,8 @@ public static class Toasts
             $"Driver {core.Vendor.Gpu.DriverVersion} cleared the shader cache. {games} rebuilding: " +
             $"{string.Join(", ", stale.Select(g => g.Game.Name))}" + (time > TimeSpan.Zero ? $", about {Format.Duration(time)}." : "."),
             [Arg("action", "open")],
-            [new("Compile now", [Arg("action", "now")]), new("When idle", [Arg("action", "idle")]), new("Skip", [Arg("action", "skip")])]);
+            [new("Compile now", [Arg("action", "now")]), new("When idle", [Arg("action", "idle")]), new("Skip", [Arg("action", "skip")]),
+                new("Choose per game", [Arg("action", "choose")])]);
     }
 
     public static Toast NewShaders(IReadOnlyList<GameState> games, bool compiling = false)

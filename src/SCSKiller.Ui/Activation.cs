@@ -206,6 +206,13 @@ static class Activation
             case "idle":
                 AfterScan(() => { foreach (var id in Ids()) core.EnqueueWhenIdle(id); });
                 break;
+            case "choose":   // the games that need rebuilding, each with its own Later menu
+                AfterScan(() =>
+                {
+                    App.Main.Navigate(typeof(LibraryPage), LibraryShow.NeedsRebuilding);
+                    App.ShowWindow();
+                });
+                break;
             case "skip":
                 AfterScan(() =>
                 {
