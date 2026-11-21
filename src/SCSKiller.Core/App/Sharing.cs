@@ -66,7 +66,7 @@ public sealed record OutcomeReport(string ContentHash, string Vendor, string? Gp
             if (l.Creates.Count(c => c.Kind is 'G' or 'C' or 'S') < minCreates) continue;   // a crash at start, a launcher-like run
             var slowest = new Dictionary<string, double>();
             long cold = 0, tupleKnown = 0;
-            foreach (var (_, kind, ms, key, _, _, tuple) in l.Creates)
+            foreach (var (_, kind, ms, key, _, _, tuple, _) in l.Creates)
             {
                 if (kind is 'R' or 'A' || !SessionLog.IsCompile(kind, ms, key, rayQuery)) continue;
                 cold++;

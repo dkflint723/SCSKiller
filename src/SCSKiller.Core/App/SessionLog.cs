@@ -36,10 +36,10 @@ public static class SessionLog
         public long? Start => launch.Start;
         public long? End => launch.End;
         public bool OtherExe;
-        public List<(double T, char Kind, double Ms, string? Key, long? Tid, bool Presents, bool TupleKnown)> Creates => launch.Creates;
+        public List<(double T, char Kind, double Ms, string? Key, long? Tid, bool Presents, bool TupleKnown, bool Known)> Creates => launch.Creates;
         public double LastT => Creates.Count > 0 ? Creates[^1].T : double.NegativeInfinity;
 
-        public long Hits, Compiles, StartupCompiles, Library, RayQuery, SoReady, SoCompiled, SoStartupCompiled, PlayHits, PlaySoReady, TupleKnownCompiles;
+        public long Hits, Compiles, StartupCompiles, Library, RayQuery, SoReady, SoCompiled, SoStartupCompiled, PlayHits, PlaySoReady, TupleKnownCompiles, KnownCompiles;
         public double Worst;
 
         /// <summary>Compiles that end by <paramref name="startup"/> (<see cref="FrameLog.InStartup"/>) or in one of
@@ -48,9 +48,9 @@ public static class SessionLog
         public Session Count(IReadOnlySet<string>? rayQuery, double startup = double.NegativeInfinity, IReadOnlySet<long>? loads = null)
         {
             bool Started(double t) => FrameLog.InStartup(t, startup) || loads != null && FrameLog.InLoad(t, loads);
-            Hits = Compiles = StartupCompiles = Library = RayQuery = SoReady = SoCompiled = SoStartupCompiled = PlayHits = PlaySoReady = TupleKnownCompiles = 0;
+            Hits = Compiles = StartupCompiles = Library = RayQuery = SoReady = SoCompiled = SoStartupCompiled = PlayHits = PlaySoReady = TupleKnownCompiles = KnownCompiles = 0;
             Worst = 0;
-            foreach (var (t, kind, ms, key, _, _, tupleKnown) in Creates)
+            foreach (var (t, kind, ms, key, _, _, tupleKnown, known) in Creates)
             {
                 if (!char.IsUpper(kind)) { Library++; continue; }
                 bool play = !Started(t);
@@ -67,7 +67,9 @@ public static class SessionLog
                 else if (Started(t)) StartupCompiles++;
                 else Compiles++;
                 // the last compile compiled a pipeline of these shaders and root signature: the miss is its state's
-                if (ms > CompileMs && tupleKnown) TupleKnownCompiles++;
+                // ...and this exact pipeline, which the game's lookup still missed: counted within the tuple's, so the status
+                // line's groups (LaunchCheck.PipelineGroups) nest; the proxy sets tuple_known whenever it sets known
+                if (ms > CompileMs && tupleKnown) { TupleKnownCompiles++; if (known) KnownCompiles++; }
                 if (!Started(t)) Worst = Math.Max(Worst, ms);
             }
             return this;
@@ -155,7 +157,7 @@ public static class SessionLog
         {
             if (first == null && firstAfter is { } a && s is { Start: { } st, OtherExe: false } && st > a.ToUnixTimeMilliseconds()
                 && s.Count(rayQuery) is var c && c.Hits + c.Compiles >= minCreates)
-                first = new LaunchCheck(DateTimeOffset.FromUnixTimeMilliseconds(st), c.Hits, c.Compiles, TupleKnown: c.TupleKnownCompiles);
+                first = new LaunchCheck(DateTimeOffset.FromUnixTimeMilliseconds(st), c.Hits, c.Compiles, TupleKnown: c.TupleKnownCompiles, Known: c.KnownCompiles);
         }
         Session? game = null;   // the last launch of exeFileName's (an unmarked launch counts: older proxies wrote no name)
         var launches = Launches(csvPath).ToList();
@@ -191,7 +193,7 @@ public static class SessionLog
         public bool FrameGen;       // a #framegen line: a frame generation module loaded (DLSS-G, XeSS)
         public bool FramesStopped;  // #frames,stopped: frame generation's swap chain with no hook on the game's frames, none follow
         public bool D3D11;          // #api,d3d11: the recorder ran as d3d11.dll, which writes no create rows
-        public readonly List<(double T, char Kind, double Ms, string? Key, long? Tid, bool Presents, bool TupleKnown)> Creates = [];   // Tid null: an older proxy
+        public readonly List<(double T, char Kind, double Ms, string? Key, long? Tid, bool Presents, bool TupleKnown, bool Known)> Creates = [];   // Tid null: an older proxy
     }
 
     /// <summary>The csv's launches, the one split both reports use: a <c>#session</c> line opens one; rows before any, after
@@ -249,7 +251,7 @@ public static class SessionLog
                 cur = new CsvLaunch();
             }
             cur.Creates.Add((t, f[1][0], ms2, f.Length > 5 ? f[5] : null,
-                f.Length > 8 && long.TryParse(f[7], CultureInfo.InvariantCulture, out var tid) ? tid : null, f.Length > 8 && f[8] == "1", f[3] == "1"));
+                f.Length > 8 && long.TryParse(f[7], CultureInfo.InvariantCulture, out var tid) ? tid : null, f.Length > 8 && f[8] == "1", f[3] == "1", f[2] == "1"));
         }
         if (cur != null) yield return Sorted(cur);
 

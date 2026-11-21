@@ -287,12 +287,19 @@ public sealed record StoppedCreated(string Driver, string Index, string Exe, str
 /// <param name="Warmed">NVIDIA: the warm's own pipelines the launch created (ScsKiller.WarmedCreates' Seen); null = not judged</param>
 /// <param name="WarmedCold">...and of them, the ones created cold (at least ScsKiller.UnreachedMedianMs)</param>
 /// <param name="TupleKnown">of the compiles, the ones whose shaders and root signature the last compile had (the csv's tuple_known); null = not read</param>
-public sealed record LaunchCheck(DateTimeOffset At, long Hits, long Compiles, long? Warmed = null, long? WarmedCold = null, long? TupleKnown = null)
+/// <param name="Known">...and of them, the exact pipelines already compiled, which the game's lookup still missed (the csv's known, as ARCHITECTURE.md's
+/// recorder files say); null = not read</param>
+public sealed record LaunchCheck(DateTimeOffset At, long Hits, long Compiles, long? Warmed = null, long? WarmedCold = null, long? TupleKnown = null,
+    long? Known = null)
 {
     public double Compiled => Hits + Compiles > 0 ? (double)Compiles / (Hits + Compiles) : 0;
 
     /// <summary>"12 with a shader set already known, 3 new"; null = not read.</summary>
     [JsonIgnore] public string? ShaderSets => TupleKnown is { } k ? $"{k} with a shader set already known, {Compiles - k} new" : null;
+
+    /// <summary>The status line's split of <see cref="Compiles"/>: "2 already compiled but missed, 10 with a shader set already
+    /// known, 3 new"; null for a launch read before <see cref="Known"/> was.</summary>
+    [JsonIgnore] public string? PipelineGroups => Known is { } e && TupleKnown is { } k ? $"{e} already compiled but missed, {k - e} with a shader set already known, {Compiles - k} new" : null;
 }
 
 /// <summary>A mod's d3d12.dll renamed to <paramref name="Name"/> in the exe folder, with the SHA-256 of its bytes.</summary>
