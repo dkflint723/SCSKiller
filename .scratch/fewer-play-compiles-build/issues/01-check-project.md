@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved (commit 9ce7c06)
 
 - [x] The project is tracked by git and builds against the current Core.
 - [x] One command runs it; the run prints its exit code and the number of checks run, and a run of 0 checks fails.

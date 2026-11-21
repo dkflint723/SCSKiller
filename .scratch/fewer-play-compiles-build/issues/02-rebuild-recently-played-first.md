@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Check project for Kindling)
 
-**Status:** ready-for-agent
+**Status:** resolved (commit a23ac7c; its real check stays open)
 
 - [x] For each rebuild path, driver-stale games queue most recent first.
 - [x] A game updated since its compile (its shown played time blank) still sorts by its record's last-run time.

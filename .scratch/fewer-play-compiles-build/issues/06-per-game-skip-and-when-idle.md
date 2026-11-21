@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Check project for Kindling)
 
-**Status:** ready-for-agent
+**Status:** resolved (commit 6669b32)
 
 - [x] Skip on one game records only that game; the other stale games still need rebuilding and still count toward the driver-update notification.
 - [x] When idle on one game queues only that game; the other stale games' state doesn't change.

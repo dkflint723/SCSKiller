@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Check project for Kindling)
 
-**Status:** ready-for-agent
+**Status:** resolved (commit 6f5da59; its real check stays open)
 
 - [x] A fixture session log with play compiles in each of the three groups gives each count in the status line.
 - [x] A fixture of the same shape with no exact-pipeline rows shows 0 for that group.

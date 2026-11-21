@@ -4,7 +4,7 @@
 
 **Blocked by:** 06 (Per-game Skip and When idle in the Library)
 
-**Status:** ready-for-agent
+**Status:** resolved (commit ba0a079; its real check stays open)
 
 - [x] Both notification builders show Choose per game as the fourth button.
 - [x] Its click, through each handler, opens the Library filtered to games that need rebuilding; the other three buttons behave as before.

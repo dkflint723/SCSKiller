@@ -6,7 +6,7 @@ Assumption to prove: the session log's key column and the failed file both hold 
 
 **Blocked by:** 03 (Count the play compiles whose exact pipeline was compiled)
 
-**Status:** ready-for-agent
+**Status:** resolved (commit eba2edc; its real check stays open)
 
 - [x] After a fixture compile, its failed keys are in the game's folder, and the next compile replaces them.
 - [x] A resumed fixture compile keeps the stopped segments' keys as well as the last segment's.

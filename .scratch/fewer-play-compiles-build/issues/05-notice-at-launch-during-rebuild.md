@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Check project for Kindling)
 
-**Status:** ready-for-agent
+**Status:** resolved (commit 5e6aa5e; its real check stays open)
 
 - [x] A driver-stale game starting raises the notice.
 - [x] A game stale for another reason starting raises none; a ready game starting raises none.
