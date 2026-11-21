@@ -1929,7 +1929,7 @@ public sealed partial class ScsKiller : IScsKiller
                 MaximumSuggestion = MaximumSuggestion(g, rec) is { } suggested ? suggested.Note ?? "" : null, MaximumForGame = rec.Maximum,
                 MaximumAddsBytes = Maximum(rec) ? null : MaximumAdds(rec.Plan?.Stats),
                 // a run of an earlier build doesn't speak for this one
-                PlayedAt = rec.WarmedGameVersion != null && rec.WarmedGameVersion != g.Version ? null : new[] { rec.LastPlay?.From, rec.FirstLaunch?.At }.Max(),
+                PlayedAt = rec.WarmedGameVersion != null && rec.WarmedGameVersion != g.Version ? null : LastRun(rec),
                 Similar = SimilarOf(g), CompileFailed = rec.CompileFailedBuild != null && rec.CompileFailedBuild == (g.Version ?? ""),
                 CompileFailedWhy = rec.CompileFailedBuild != null && rec.CompileFailedBuild == (g.Version ?? "") ? rec.CompileFailedWhy : null,
                 NotPlanned = GameVerdicts.Current.Unsupported(g, engine) is { } verdict ? verdict.Kind == GameVerdicts.UnsupportedVerdict
@@ -4186,10 +4186,23 @@ public sealed partial class ScsKiller : IScsKiller
     static string ExeStamp(Game g) => new FileInfo(g.ExePath) is { Exists: true } f ? $"{f.Length}:{f.LastWriteTimeUtc.Ticks}" : "";
 
     public IReadOnlyList<GameState> StaleGames() => Games.Where(s => s.Status == GameStatus.Stale).ToList();
+    /// <summary>The games compiled for another driver, in the order they rebuild (<see cref="RecentFirst"/>): every rebuild path
+    /// queues them from this list, and the queue runs its waiting items in the order they were added.</summary>
     public IReadOnlyList<GameState> DriverStaleGames()
     {
-        lock (_lock) return _games.Where(s => s.Status == GameStatus.Stale && _driverStale.GetValueOrDefault(s.Game.Id) && s.NoStutter == null).ToList();
+        List<GameState> stale;
+        lock (_lock) stale = _games.Where(s => s.Status == GameStatus.Stale && _driverStale.GetValueOrDefault(s.Game.Id) && s.NoStutter == null).ToList();
+        return RecentFirst(stale, Store.LoadGame);
     }
+
+    /// <summary><paramref name="games"/> with the most recently run first (<see cref="LastRun"/>), then those never run, in
+    /// their given order: the game played next is the likeliest to be played again soon.</summary>
+    internal static List<GameState> RecentFirst(IEnumerable<GameState> games, Func<string, GameRecord> record) =>
+        [.. games.OrderByDescending(s => LastRun(record(s.Game.Id)))];   // a stable sort; null, never run, sorts below any time
+
+    /// <summary>The game's last run the app saw: the start of its last watched run or its first launch after a compile,
+    /// whichever is later; null = neither. Kept when the game was updated since, unlike <see cref="GameState.PlayedAt"/>.</summary>
+    internal static DateTimeOffset? LastRun(GameRecord rec) => new[] { rec.LastPlay?.From, rec.FirstLaunch?.At }.Max();
 
     /// <summary>What the scheduled re-warm queues "when idle": <see cref="DriverStaleGames"/> but one whose idle warm was held
     /// back (<see cref="RulesGrew"/>) for this driver and these rules, until either changes. The notification and the

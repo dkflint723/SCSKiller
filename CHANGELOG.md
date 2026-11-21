@@ -4,6 +4,11 @@ All notable changes to the SCSKiller app and command line. Versions follow [Sema
 
 ## [Unreleased]
 
+### Rebuilds after a driver update (Kindling, this unofficial build)
+
+- **The games you played most recently rebuild first** after a GPU driver update, instead of in the library's order;
+  games never played follow. A game updated since its last compile still counts by its last run.
+
 ### Clearer wording (Kindling, this unofficial build)
 
 - **Rate this compile and Report a problem say up front when this build won't send them**, and which Settings options

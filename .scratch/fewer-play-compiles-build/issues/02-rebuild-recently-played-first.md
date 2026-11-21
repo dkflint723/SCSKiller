@@ -6,8 +6,14 @@
 
 **Status:** ready-for-agent
 
-- [ ] For each rebuild path, driver-stale games queue most recent first.
-- [ ] A game updated since its compile (its shown played time blank) still sorts by its record's last-run time.
-- [ ] Games never played come last, in today's order; a set with no never-played games is unchanged by that rule.
-- [ ] Whether each queue keeps the order it's given is checked, not assumed.
+- [x] For each rebuild path, driver-stale games queue most recent first.
+- [x] A game updated since its compile (its shown played time blank) still sorts by its record's last-run time.
+- [x] Games never played come last, in today's order; a set with no never-played games is unchanged by that rule.
+- [x] Whether each queue keeps the order it's given is checked, not assumed.
 - [ ] Real check, at the next driver update: app.log's rebuild order matches the games' last-played order.
+
+## Comments
+
+Built on 2026-11-21. Seam agreed with the user: one ordering function (`RecentFirst`), checked with sample games and records (recency, an updated game counted by its record, the later of a watched run and a first launch, never-run games last in list order, and every game run). The per-path and queue-order criteria were checked by reading the code, not by a check: every rebuild path takes its list from `DriverStaleGames` (both notification UIs, When idle, Right away through `IdleRewarmGames`, the CLI after a driver change), the queue adds a new game at the end of the waiting items, and the worker takes the first waiting one of its kind (games to compile now before when-idle and right-away ones). A game already waiting in the queue (from an earlier path) keeps its place: the queue never moves a queued game.
+
+`DriverStaleGames` now reads each stale game's record to order them; this PC's records are 2 to 13 KB each (111 KB for all 21, measured 2026-11-21), and nothing is read while no game is stale. The real check waits for the next driver update.

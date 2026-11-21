@@ -6,6 +6,7 @@ using Kindling.Checks;
 
 var checker = new Checker(args.Length > 0 ? args[0] : null);
 FirstLaunchChecks.Run(checker);
+RebuildOrderChecks.Run(checker);
 
 var code = checker.Run == 0 || checker.Failed > 0 ? 1 : 0;
 Console.WriteLine($"checks run: {checker.Run}, failing: {checker.Failed}, exit code: {code}");
