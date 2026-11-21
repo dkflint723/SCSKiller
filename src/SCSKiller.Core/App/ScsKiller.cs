@@ -2443,6 +2443,11 @@ public sealed partial class ScsKiller : IScsKiller
     /// Other engines' encryption isn't an AES key it can take.</summary>
     public static bool NeedsAesKey(GameState s) => s.Engine is { Family: "Unreal" } e && (e.Encrypted || e.KeyMissing || e.KeyOptional);
 
+    /// <summary>Whether <see cref="LookUpKeyAsync"/> looks the game up: an Unreal game that needs its AES key ("Set AES key",
+    /// the Library's Why?), or, with <paramref name="replace"/> ("Change AES key"), one with a stored key
+    /// (<paramref name="hasKey"/>).</summary>
+    public static bool CanLookUpKey(GameState s, bool hasKey, bool replace) => NeedsAesKey(s) || replace && hasKey && s.Engine is { Family: "Unreal" };
+
     /// <summary>A BlackSpace game without the key that opens its root signatures: <see cref="SetEncryptionKey"/> takes the
     /// user's own. Without it the game compiles from a recording.</summary>
     public static bool NeedsGameKey(GameState s) => s.Engine is { } e && BlackSpace.BlackSpaceReader.NeedsKey(e);
@@ -4601,8 +4606,9 @@ public sealed partial class ScsKiller : IScsKiller
 
     /// <summary>The community's key list and the user's imported keys (keys\ in the data folder). Replaceable for tests.</summary>
     public KeyCollection KeyList { get { lock (_lock) return field ??= new(Store.DataDir); } set; }   // one instance: its gate allows one fetch at a time
-    /// <summary>A game's names and key check for a lookup (<see cref="UnrealReader.KeyLookupCheck"/>). Replaceable for tests.</summary>
-    internal Func<Game, KeyTrial?> KeyCheck { get => field ??= g => (_reader as UnrealReader ?? (_reader as EngineReaders)?.Get<UnrealReader>())?.KeyLookupCheck(g); set; }
+    /// <summary>A game's names and key check for a lookup (<see cref="UnrealReader.KeyLookupCheck"/>; true: a key found replaces
+    /// the stored ones). Replaceable for tests.</summary>
+    internal Func<Game, bool, KeyTrial?> KeyCheck { get => field ??= (g, replace) => (_reader as UnrealReader ?? (_reader as EngineReaders)?.Get<UnrealReader>())?.KeyLookupCheck(g, replace); set; }
     /// <summary>Whether a scan starts the key lookups of its encrypted games (<see cref="StartKeyLookups"/>). The command
     /// line turns it off but for its scan command, which waits for them: a process that exits drops the pass midway.</summary>
     public bool KeyLookupsAfterScans { get; set; } = true;
@@ -4610,21 +4616,21 @@ public sealed partial class ScsKiller : IScsKiller
     /// one at a time: never two trying the same game.</summary>
     public Task KeyLookupPass { get; private set; } = Task.CompletedTask;
 
-    public async Task<KeyLookup> LookUpKeyAsync(string gameId, string? savedPage = null, IProgress<string>? stage = null, CancellationToken ct = default)
+    public async Task<KeyLookup> LookUpKeyAsync(string gameId, string? savedPage = null, IProgress<string>? stage = null, CancellationToken ct = default, bool replace = false)
     {
         var s = Find(gameId);
         // a game that isn't locked: no candidate can be stored, and none is remembered as tried
-        if (s.Engine is not { Family: "Unreal", Encrypted: true }) return new(KeyLookupOutcome.NoWorkingKey, $"{s.Game.Name}'s files aren't encrypted, or it already has a working key.");
-        var r = await LookUpKey(s.Game, savedPage, true, true, ct, stage);
+        if (!CanLookUpKey(s, HasEncryptionKey(gameId), replace)) return new(KeyLookupOutcome.NoWorkingKey, $"{s.Game.Name}'s files aren't encrypted, or it already has a working key.");
+        var r = await LookUpKey(s.Game, savedPage, true, true, ct, stage, replace);
         // a saved page is now the cached list: the other encrypted games get their lookup from it
         if (savedPage != null && r.Outcome != KeyLookupOutcome.FetchFailed) StartKeyLookups(Games.Where(s => s.Game.Id != gameId));
         return r;
     }
 
-    async Task<KeyLookup> LookUpKey(Game g, string? savedPage, bool userRequested, bool online, CancellationToken ct, IProgress<string>? stage = null)
+    async Task<KeyLookup> LookUpKey(Game g, string? savedPage, bool userRequested, bool online, CancellationToken ct, IProgress<string>? stage = null, bool replace = false)
     {
         // the checks open the game's containers: off the caller's thread
-        if (await Task.Run(() => KeyCheck(g), ct) is not { } check) return new(KeyLookupOutcome.NoWorkingKey, $"{g.Name} isn't an Unreal game {ForkBuild.Name} can read.");
+        if (await Task.Run(() => KeyCheck(g, replace), ct) is not { } check) return new(KeyLookupOutcome.NoWorkingKey, $"{g.Name} isn't an Unreal game {ForkBuild.Name} can read.");
         using (check) return await Task.Run(() => KeyList.LookUpAsync(KeyCollection.DefaultUrl, check.Names, check.TrySet, userRequested, LookupMemo(g), Log, ct, savedPage, online, stage), ct);
     }
 
@@ -4674,7 +4680,7 @@ public sealed partial class ScsKiller : IScsKiller
             {
                 r = await Task.Run(() =>
                 {
-                    if (KeyCheck(g) is not { } check) return null;
+                    if (KeyCheck(g, false) is not { } check) return null;
                     using (check) return KeyCollection.TryImported(named, unnamed, check.Names, check.TrySet, Log, ct, LookupMemo(g));
                 }, ct);
             }

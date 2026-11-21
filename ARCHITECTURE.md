@@ -395,8 +395,9 @@ keys (`keys\imported.json`, from Settings' Import keys… or `scskiller key --im
 from a browser is read instead when the forum asks for a browser check). Only "name 0x<64 hex>" lines are read, names are
 matched to the game locally, and at most 20 listed and 500 unnamed imported keys are tried, through one
 `UnrealReader.KeyLookupCheck` (one `KeyCheck` for all of them) and `UnrealKeys.Set`, so a key is stored only if it opens
-one of the game's encrypted containers. `games\<id>\aes.lookup` remembers the candidates tried in vain for the exe build,
-so a scan doesn't try them again; storing a key deletes it.
+one of the game's encrypted containers. A lookup from the game page's Change AES key replaces the stored keys whose
+containers the found key opens too; a stored key for other containers stays. `games\<id>\aes.lookup` remembers the
+candidates tried in vain for the exe build, so a scan doesn't try them again; storing a key deletes it.
 
 ## Driver caches
 

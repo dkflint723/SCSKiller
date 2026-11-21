@@ -121,13 +121,13 @@ public sealed partial class DetailPage : UserControl, INavigable
     async void OnSetAesKey(object? _, RoutedEventArgs __)
     {
         var vm = Vm;
-        if (await AesKeyDialog.ShowAsync(vm.Row.Id, $"Set the AES key for {vm.Name}")) vm.RefreshGame();
+        if (await AesKeyDialog.ShowAsync(vm.Row.Id, $"Set the AES key for {vm.Name}", lookedUp: vm.RefreshGame)) vm.RefreshGame();
     }
 
     async void OnChangeAesKey(object? _, RoutedEventArgs __)
     {
         var vm = Vm;
-        if (await AesKeyDialog.ShowAsync(vm.Row.Id, $"Change the AES key for {vm.Name}")) vm.RefreshGame();
+        if (await AesKeyDialog.ShowAsync(vm.Row.Id, $"Change the AES key for {vm.Name}", lookedUp: vm.RefreshGame, replace: true)) vm.RefreshGame();
     }
 
     async void OnRemoveAesKey(object? _, RoutedEventArgs __)

@@ -15,10 +15,11 @@ static class AesKeyDialog
 {
     /// <summary>True once a key that opens the game's files is stored; the caller then re-reads the game.
     /// <paramref name="reason"/>: the Library's Why?, shown above the key. <paramref name="lookedUp"/>: the Why? dialog's key
-    /// lookup (<see cref="AddKeyLookup"/>) is offered, and runs this once it stores a key, with the dialog still open.</summary>
-    public static async Task<bool> ShowAsync(string id, string title, string? reason = null, bool aes = true, Action? lookedUp = null)
+    /// lookup (<see cref="AddKeyLookup"/>) is offered, and runs this once it stores a key, with the dialog still open.
+    /// <paramref name="replace"/>: "Change AES key": the key the lookup finds replaces the stored ones.</summary>
+    public static async Task<bool> ShowAsync(string id, string title, string? reason = null, bool aes = true, Action? lookedUp = null, bool replace = false)
     {
-        var (dialog, box) = Dialog(title, reason, aes, aes && lookedUp != null ? id : null, lookedUp);
+        var (dialog, box) = Dialog(title, reason, aes, aes && lookedUp != null ? id : null, lookedUp, replace);
         if (await App.ShowAsync(dialog) != ContentDialogResult.Primary) return false;
         var key = (box.Text ?? "").Trim();
         (bool Stored, IReadOnlyList<string> Refused) result;
@@ -29,7 +30,7 @@ static class AesKeyDialog
     }
 
     /// <param name="lookupId">the game whose key the dialog offers to look up (<see cref="AddKeyLookup"/>); null: none</param>
-    public static (ContentDialog Dialog, TextBox Box) Dialog(string title, string? reason, bool aes, string? lookupId = null, Action? lookedUp = null)
+    public static (ContentDialog Dialog, TextBox Box) Dialog(string title, string? reason, bool aes, string? lookupId = null, Action? lookedUp = null, bool replace = false)
     {
         var box = new TextBox { PlaceholderText = aes ? MultiKeyHint : "0x followed by 64 hex digits", Classes = { "clearButton" }, AcceptsReturn = aes, MaxHeight = 160 };
         var panel = new StackPanel
@@ -45,13 +46,14 @@ static class AesKeyDialog
         };
         if (reason != null) panel.Children.Insert(0, new TextBlock { Text = reason, TextWrapping = TextWrapping.Wrap });
         var dialog = new ContentDialog { Title = title, Content = panel, CloseButtonText = "Close", PrimaryButtonText = "Unlock", DefaultButton = ContentDialogButton.Close };
-        if (lookupId != null) AddKeyLookup(lookupId, panel, box, dialog, lookedUp);
+        if (lookupId != null) AddKeyLookup(lookupId, panel, box, dialog, lookedUp, replace);
         return (dialog, box);
     }
 
     // "Look up key online": the user's imported keys, then the community's key list (the key itself is never shown). The
     // forum may answer with a browser check; the page saved from a browser is then read instead (and cached for every game).
-    static void AddKeyLookup(string id, StackPanel panel, TextBox box, ContentDialog dialog, Action? lookedUp)
+    // replace: the key found replaces the stored ones (Change AES key)
+    static void AddKeyLookup(string id, StackPanel panel, TextBox box, ContentDialog dialog, Action? lookedUp, bool replace)
     {
         var lookup = new Button { Content = "Look up key online" };
         // the fallback's two steps carry their order in their names, under the line that says when they're needed
@@ -65,7 +67,7 @@ static class AesKeyDialog
             Children =
             {
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { lookup, ring } },
-                new TextBlock { TextWrapping = TextWrapping.Wrap, Classes = { "Caption" }, Text = LookupHint },
+                new TextBlock { TextWrapping = TextWrapping.Wrap, Classes = { "Caption" }, Text = replace ? $"{LookupHint} {ReplaceHint}" : LookupHint },
             },
         });
         panel.Children.Add(new StackPanel
@@ -85,7 +87,7 @@ static class AesKeyDialog
             Say(page == null ? "Looking up the key…" : "Checking the saved page…");
             var done = false;   // a stage reported late doesn't cover the result
             KeyLookup r;
-            try { r = await Host.Core.LookUpKeyAsync(id, page, new Progress<string>(m => { if (!done) status.Text = m; })); }
+            try { r = await Host.Core.LookUpKeyAsync(id, page, new Progress<string>(m => { if (!done) status.Text = m; }), replace: replace); }
             catch (Exception ex) { r = new(KeyLookupOutcome.FetchFailed, $"The lookup failed: {ex.Message}"); }
             done = true;
             var unlocked = r.Outcome == KeyLookupOutcome.Unlocked;
@@ -135,5 +137,6 @@ static class AesKeyDialog
     const string AesIntro = "Kindling couldn't find this game's key in its exe (protected exes hide it).";
     const string GameKeyIntro = "With this game's key, Kindling compiles it without a recording.";
     const string LookupHint = "Downloads a public list of game keys. It's a plain download: nothing about you or your games is sent.";
+    const string ReplaceHint = "A key it finds that opens the game's files replaces the key stored now.";
     const string SavedPageHint = "If the lookup says the forum asked for a browser check, do it by hand: open the list, save the page (Ctrl+S, \"Webpage, HTML only\" is enough), then load the saved file.";
 }

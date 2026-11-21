@@ -74,14 +74,17 @@ public sealed class UnrealKeys(string dataDir)
     /// <summary>Keys the user supplies, one per line (hex, "0x" optional), each optionally after the GUID of the container it
     /// is for: a key is kept if it opens one of the game's encrypted containers (<paramref name="opened"/>: the GUIDs of
     /// those it opens), that one when a GUID is given (<paramref name="present"/>: the GUIDs the game's encrypted containers have, null when one can't be read).
-    /// Kept keys go after the stored ones that still open something.
-    /// Refused: each line that isn't kept and why, never its text.</summary>
-    public (bool Stored, IReadOnlyList<string> Refused) Set(Game game, string text, Func<FAesKey, IReadOnlyCollection<FGuid>> opened, IReadOnlyCollection<FGuid>? present)
+    /// Kept keys go after the stored ones that still open something; with <paramref name="replace"/> they replace the stored
+    /// ones whose containers they open too (only once one is kept): a stored key for other containers stays. Refused: each
+    /// line that isn't kept and why, never its text.</summary>
+    public (bool Stored, IReadOnlyList<string> Refused) Set(Game game, string text, Func<FAesKey, IReadOnlyCollection<FGuid>> opened, IReadOnlyCollection<FGuid>? present,
+        bool replace = false)
     {
         var lines = Lines(text).ToList();
         if (lines.Count == 0) return (false, ["no key given"]);
         if (lines.Count > MaxKeys) return (false, [$"more than {MaxKeys} keys"]);
         var add = new List<UnrealKey>();
+        var covered = new HashSet<FGuid>();   // the containers the kept keys open
         var refused = new List<string>();
         foreach (var (n, key) in lines)
         {
@@ -90,11 +93,11 @@ public sealed class UnrealKeys(string dataDir)
                 : key.Guid is { } g && present?.Contains(g) == false ? "no archive in this game has that GUID"
                 : key.Guid is { } h && !guids.Contains(h) ? "it doesn't open the archives with that GUID"
                 : guids.Count == 0 ? "it doesn't open this game's files" : null;
-            if (why == null) add.Add(key!);
+            if (why == null) { add.Add(key!); covered.UnionWith(guids); }
             else refused.Add(lines.Count > 1 ? $"line {n}: {why}" : why);
         }
         if (add.Count == 0) return (false, refused);
-        var keep = Stored(game).Where(k => opened(k.Aes).Count > 0);
+        var keep = Stored(game).Where(k => opened(k.Aes) is { Count: > 0 } its && !(replace && its.All(covered.Contains)));
         Directory.CreateDirectory(Path.GetDirectoryName(KeyFile(game))!);
         File.WriteAllLines(KeyFile(game), keep.Concat(add).Distinct().Select(k => k.Line));
         File.Delete(ScanFile(game));

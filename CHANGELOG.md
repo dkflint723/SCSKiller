@@ -10,6 +10,13 @@ All notable changes to the SCSKiller app and command line. Versions follow [Sema
   official SCSKiller's, with the same data folder. An installed Kindling doesn't check for updates (the only update feeds
   are SCSKiller's); About says a newer Kindling installer updates it, and Account shows no update channels.
 
+### Encrypted Unreal games (Kindling, this unofficial build)
+
+- **The game page's Set AES key and Change AES key look the key up online**, as the Library's Why? already did: your
+  imported keys, then the community's key list, with the saved-page fallback when the forum asks for a browser check.
+  On Change, a key it finds replaces each stored key whose files it all opens; a stored key with files the new key
+  doesn't open stays. Set's lookup also works for a game where only some files are still encrypted.
+
 ### Rebuilds after a driver update (Kindling, this unofficial build)
 
 - **The games you played most recently rebuild first** after a GPU driver update, instead of in the library's order;

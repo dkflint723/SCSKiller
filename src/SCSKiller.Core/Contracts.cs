@@ -808,9 +808,10 @@ public interface IScsKiller
     /// (Unreal.KeyCollection; nothing about the game is sent), and stores the first key that opens its files, as
     /// <see cref="SetEncryptionKey"/> does; the message says which source it came from, never the key.
     /// <paramref name="savedPage"/>: the list page as the user saved it from a browser, instead of fetching it.
-    /// <paramref name="stage"/>: what it does now ("Trying your imported keys…", then the list), for the user. Call
-    /// RescanAsync after Unlocked.</summary>
-    Task<Unreal.KeyLookup> LookUpKeyAsync(string gameId, string? savedPage = null, IProgress<string>? stage = null, CancellationToken ct = default);
+    /// <paramref name="stage"/>: what it does now ("Trying your imported keys…", then the list), for the user.
+    /// <paramref name="replace"/>: "Change AES key": a game with a stored key is looked up too, and the key found replaces the
+    /// stored ones. Call RescanAsync after Unlocked.</summary>
+    Task<Unreal.KeyLookup> LookUpKeyAsync(string gameId, string? savedPage = null, IProgress<string>? stage = null, CancellationToken ct = default, bool replace = false);
 
     /// <summary>Reads a file of keys the user collected (Unreal.KeyCollection.ImportFile; nothing is sent) and tries them on every
     /// encrypted Unreal game without a working key: the entries named for it, then the file's unnamed keys, each stored only

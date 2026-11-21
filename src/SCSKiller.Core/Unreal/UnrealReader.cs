@@ -138,8 +138,8 @@ public sealed partial class UnrealReader(string? dataDir = null) : IEngineReader
     /// name, install folder, project, exe) and a check that stores a key as <see cref="SetKey"/> does, only if it opens one of
     /// the game's encrypted containers (<see cref="UnrealKeys.Set"/>). The containers are surveyed at the first check, once,
     /// and each opened once for all the keys tried (one <see cref="KeyCheck"/>) until the trial is disposed. Null: not a
-    /// cooked Unreal game.</summary>
-    public KeyTrial? KeyLookupCheck(Game game)
+    /// cooked Unreal game. <paramref name="replace"/>: a key that opens them replaces the stored keys ("Change AES key").</summary>
+    public KeyTrial? KeyLookupCheck(Game game, bool replace = false)
     {
         if (Locate(game) is not { } where) return null;
         var (paks, baseGame, fork, project, _, _, _) = where;
@@ -153,7 +153,7 @@ public sealed partial class UnrealReader(string? dataDir = null) : IEngineReader
                 if ((encrypted ??= Survey(paks, eg, project, null).Encrypted).Count == 0) return false;
                 check ??= new KeyCheck(encrypted, eg);
                 if (!present.Read) present = (true, check.Guids);   // the containers' GUIDs, read once: a keyed line names one of them
-                return keys.Set(game, key, check.Opened, present.Guids).Stored;
+                return keys.Set(game, key, check.Opened, present.Guids, replace).Stored;
             },
             () => check?.Dispose());
     }
