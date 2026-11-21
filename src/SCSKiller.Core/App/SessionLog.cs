@@ -39,16 +39,20 @@ public static class SessionLog
         public List<(double T, char Kind, double Ms, string? Key, long? Tid, bool Presents, bool TupleKnown, bool Known)> Creates => launch.Creates;
         public double LastT => Creates.Count > 0 ? Creates[^1].T : double.NegativeInfinity;
 
-        public long Hits, Compiles, StartupCompiles, Library, RayQuery, SoReady, SoCompiled, SoStartupCompiled, PlayHits, PlaySoReady, TupleKnownCompiles, KnownCompiles;
+        public long Hits, Compiles, StartupCompiles, Library, RayQuery, SoReady, SoCompiled, SoStartupCompiled, PlayHits, PlaySoReady, TupleKnownCompiles, KnownCompiles,
+            FailedCompiles;
         public double Worst;
 
         /// <summary>Compiles that end by <paramref name="startup"/> (<see cref="FrameLog.InStartup"/>) or in one of
         /// <paramref name="loads"/> (<see cref="FrameLog.InLoad"/>) count in StartupCompiles (state objects in SoStartupCompiled),
-        /// and Worst is of the other creates.</summary>
-        public Session Count(IReadOnlySet<string>? rayQuery, double startup = double.NegativeInfinity, IReadOnlySet<long>? loads = null)
+        /// and Worst is of the other creates. <paramref name="failed"/>: keys the last compile failed (<see cref="Recordings.KeptFailedFile"/>),
+        /// for FailedCompiles.</summary>
+        public Session Count(IReadOnlySet<string>? rayQuery, double startup = double.NegativeInfinity, IReadOnlySet<long>? loads = null,
+            IReadOnlySet<string>? failed = null)
         {
             bool Started(double t) => FrameLog.InStartup(t, startup) || loads != null && FrameLog.InLoad(t, loads);
-            Hits = Compiles = StartupCompiles = Library = RayQuery = SoReady = SoCompiled = SoStartupCompiled = PlayHits = PlaySoReady = TupleKnownCompiles = KnownCompiles = 0;
+            Hits = Compiles = StartupCompiles = Library = RayQuery = SoReady = SoCompiled = SoStartupCompiled = PlayHits = PlaySoReady = TupleKnownCompiles = KnownCompiles
+                = FailedCompiles = 0;
             Worst = 0;
             foreach (var (t, kind, ms, key, _, _, tupleKnown, known) in Creates)
             {
@@ -70,6 +74,8 @@ public static class SessionLog
                 // ...and this exact pipeline, which the game's lookup still missed: counted within the tuple's, so the status
                 // line's groups (LaunchCheck.PipelineGroups) nest; the proxy sets tuple_known whenever it sets known
                 if (ms > CompileMs && tupleKnown) { TupleKnownCompiles++; if (known) KnownCompiles++; }
+                // ...or, of the others, a recorded pipeline the last compile tried and failed
+                else if (ms > CompileMs && key != null && failed?.Contains(key) == true) FailedCompiles++;
                 if (!Started(t)) Worst = Math.Max(Worst, ms);
             }
             return this;
@@ -142,10 +148,11 @@ public static class SessionLog
         FrameReport? frames = null) => Read(csvPath, out framesMatch, out _, exeFileName, firstAfter, minCreates, rayQuery, played, frames);
 
     /// <summary>The same, and the game's last AGS registration (<see cref="LastAgs"/>) from the same pass. <paramref name="lastEnded"/>:
-    /// asked once the file is read, the last launch's process is gone, so it ended without its #end.</summary>
+    /// asked once the file is read, the last launch's process is gone, so it ended without its #end. <paramref name="failed"/>: the
+    /// keys the last compile failed (<see cref="Recordings.KeptFailedFile"/>), for <see cref="LaunchCheck.Failed"/>; null = none kept.</summary>
     public static (SessionStats? Last, LaunchedExe? Exe, LaunchCheck? First) Read(string csvPath, out bool framesMatch, out AgsRegistration? ags,
         string? exeFileName = null, DateTimeOffset? firstAfter = null, long minCreates = 1, IReadOnlySet<string>? rayQuery = null,
-        PlayWindow? played = null, FrameReport? frames = null, Func<bool>? lastEnded = null)
+        PlayWindow? played = null, FrameReport? frames = null, Func<bool>? lastEnded = null, IReadOnlySet<string>? failed = null)
     {
         (framesMatch, ags) = (false, null);
         if (!File.Exists(csvPath)) return (null, null, null);
@@ -156,8 +163,9 @@ public static class SessionLog
         void Ended(Session s)
         {
             if (first == null && firstAfter is { } a && s is { Start: { } st, OtherExe: false } && st > a.ToUnixTimeMilliseconds()
-                && s.Count(rayQuery) is var c && c.Hits + c.Compiles >= minCreates)
-                first = new LaunchCheck(DateTimeOffset.FromUnixTimeMilliseconds(st), c.Hits, c.Compiles, TupleKnown: c.TupleKnownCompiles, Known: c.KnownCompiles);
+                && s.Count(rayQuery, failed: failed) is var c && c.Hits + c.Compiles >= minCreates)
+                first = new LaunchCheck(DateTimeOffset.FromUnixTimeMilliseconds(st), c.Hits, c.Compiles, TupleKnown: c.TupleKnownCompiles, Known: c.KnownCompiles,
+                    Failed: failed == null ? null : c.FailedCompiles);
         }
         Session? game = null;   // the last launch of exeFileName's (an unmarked launch counts: older proxies wrote no name)
         var launches = Launches(csvPath).ToList();

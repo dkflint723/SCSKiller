@@ -20,6 +20,21 @@ public static class Recordings
     /// items) of the items it didn't create: failed, abandoned, or skipped for having removed the device before.</summary>
     public const string FailedFile = "scskiller_failed.keys";
 
+    /// <summary>In the game's folder: the last complete compile's <see cref="FailedFile"/>s as one, so its first launch can tell
+    /// a compile of a recorded pipeline it failed from one it never had. A plan item's key is its 'P' record's, which no
+    /// create of the game's matches.</summary>
+    public const string KeptFailedFile = "compile-failed.keys";
+
+    /// <summary>Writes <paramref name="failed"/> (<see cref="FailedFile"/>s, a missing one naming nothing) as one file at
+    /// <paramref name="to"/>, in place of what was there: empty when none failed.</summary>
+    public static void KeepFailed(IEnumerable<string> failed, string to) =>
+        AppStore.WriteAtomic(to, [.. failed.Where(File.Exists).SelectMany(f => File.ReadAllBytes(f).Chunk(20).Where(c => c.Length == 20).SelectMany(c => c))]);
+
+    /// <summary>The 20-byte keys of a file of them, as the csv writes them (lowercase hex); null when there is no file.</summary>
+    public static HashSet<string>? ReadKeys(string path) => File.Exists(path)
+        ? File.ReadAllBytes(path).Chunk(20).Where(c => c.Length == 20).Select(Convert.ToHexStringLower).ToHashSet(StringComparer.Ordinal)
+        : null;
+
     // proxy.cpp load_warmed: magic, u32 n, n record keys, then tuple hashes
     static ReadOnlySpan<byte> WarmedMagic => "SCSKWRM1"u8;
 

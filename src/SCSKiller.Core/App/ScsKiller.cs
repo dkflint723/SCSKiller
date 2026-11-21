@@ -1585,7 +1585,7 @@ public sealed partial class ScsKiller : IScsKiller
         var csv = Path.Combine(sessionDir, "scskiller_creates.csv");
         // no #end when the game ends its process without unloading the recorder (Unreal's TerminateProcess): ended once nothing runs it
         var (session, marker, first) = SessionLog.Read(csv, out var framesMatch, out var agsSeen, Path.GetFileName(g.ExePath), judge, MinJudgedCreates, rayQuery, rec.LastPlay, frames,
-            () => judge != null && !Writing(csv) && !GameRunning(g));
+            () => judge != null && !Writing(csv) && !GameRunning(g), judge == null ? null : Recordings.ReadKeys(Path.Combine(Store.GameDir(g.Id), Recordings.KeptFailedFile)));
         if (session != null && !framesMatch) frames = null;   // another launch's frames: none shown next to this one's counts
         if (frames != null)
             try
@@ -12693,6 +12693,17 @@ public sealed partial class ScsKiller : IScsKiller
                         try
                         {
                             var failedFiles = Directory.EnumerateFiles(work, Recordings.FailedFile, SearchOption.AllDirectories).Append(stoppedFailed).ToList();   // every warm process's
+                            // what it failed, for its first launch's figures, before the work folder and the stopped segments' file go below.
+                            // Its own try: a failure here mustn't reach the catch below, which drops compiledFile; and with no list
+                            // written, the last compile's is removed, not read as this one's
+                            var keptFailed = Path.Combine(Store.GameDir(id), Recordings.KeptFailedFile);
+                            try { Recordings.KeepFailed(failedFiles, keptFailed); }
+                            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                            {
+                                Log?.Report($"{game.Name}: couldn't keep what the compile failed: {e.Message}");
+                                try { File.Delete(keptFailed); }
+                                catch (Exception d) when (d is IOException or UnauthorizedAccessException) { Log?.Report($"{game.Name}: {Recordings.KeptFailedFile} not removed: {d.Message}"); }
+                            }
                             var warmedFile = Path.Combine(Store.GameDir(id), Recordings.WarmedFile);
                             // also a DirectX plan's Steam pipelines (Planner.WithSteam)
                             var vkCreated = File.Exists(Path.Combine(work, VulkanPlan.WorkFile)) ? VulkanPlan.Created(Path.Combine(work, VulkanPlan.WorkFile), failedFiles) : null;

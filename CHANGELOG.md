@@ -14,6 +14,8 @@ All notable changes to the SCSKiller app and command line. Versions follow [Sema
 - `scskiller status` splits a game's first-launch compiles three ways: pipelines already compiled that the game still
   missed, ones with a shader set already known, and new ones. A first launch recorded before this update keeps the
   two-way split.
+- After a compile, the keys of the pipelines it failed are kept in the game's folder, and the first launch after it also
+  counts the recorded pipelines the compile tried and failed. A planner-made pipeline that failed still counts as new.
 
 ### Clearer wording (Kindling, this unofficial build)
 
