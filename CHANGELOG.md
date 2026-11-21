@@ -8,6 +8,8 @@ All notable changes to the SCSKiller app and command line. Versions follow [Sema
 
 - **The games you played most recently rebuild first** after a GPU driver update, instead of in the library's order;
   games never played follow. A game updated since its last compile still counts by its last run.
+- **A notification says when a game starts before its rebuild**, so its stutter isn't a surprise. Not for games that
+  need compiling again for other reasons.
 
 ### First-launch figures (Kindling, this unofficial build)
 

@@ -6,6 +6,14 @@
 
 **Status:** ready-for-agent
 
-- [ ] A driver-stale game starting raises the notice.
-- [ ] A game stale for another reason starting raises none; a ready game starting raises none.
+- [x] A driver-stale game starting raises the notice.
+- [x] A game stale for another reason starting raises none; a ready game starting raises none.
 - [ ] Real check: at the next driver update, a game launched before its turn shows the notice.
+
+## Comments
+
+Built on 2026-11-21. Seam agreed with the user: the rule for a game waiting on a driver-update rebuild (`WaitsOnRebuild`), now shared by the rebuild list (`DriverStaleGames`) and the notice, plus the notice text; that the game poll raises it only for a start it saw (not a game already running at the app's first poll), once per start, was checked by reading. Wording chosen by the user: "<game> started before its rebuild." / "The driver update cleared its compiled shaders, so it may stutter until Kindling rebuilds it." Both apps show it as they show the core's other notices (the Windows app only while its notifications are on).
+
+Not handed over from the command line: the CLI watches games only in its before/after mode, where nothing passes notices to the app, so no `--notice rebuild` is ever sent.
+
+Unchecked: a game that starts while its own rebuild runs probably still counts as waiting, so it gets this notice; if that rebuild's cache files are then still being merged, the existing "started before its compile was in the game's cache" notice may also show for the same start. Confirming it needs reading when the stale mark clears during a rebuild.

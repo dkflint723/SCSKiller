@@ -587,12 +587,17 @@ public sealed partial class ScsKiller : IScsKiller
     public IReadOnlyList<QueueItem> Queue { get { lock (_lock) return _queue.ToList(); } }
     public event Action<QueueItem>? QueueChanged;
     /// <summary>A notification for the game outside the queue's: its fold put the rest of its compile in, the game started during
-    /// a fold, or an automatic run failed. Its kind is <see cref="CompiledKind"/>, <see cref="StartedKind"/> or <see cref="AutoFailedKind"/>.</summary>
+    /// a fold, an automatic run failed, or a game waiting on its driver-update rebuild started. Its kind is <see cref="CompiledKind"/>,
+    /// <see cref="StartedKind"/>, <see cref="AutoFailedKind"/> or <see cref="RebuildKind"/>.</summary>
     public event Action<string, (string Title, string Text), string>? Notice;
 
     /// <summary>`--notice &lt;kind&gt; &lt;game id&gt;`: a CLI run hands its <see cref="Notice"/> to the app, which words it from its
     /// own state (<see cref="HandedNotice"/>). No text on the command line: any local process can start the app with any.</summary>
     public const string NoticeArg = "--notice", CompiledKind = "compiled", StartedKind = "started", AutoFailedKind = "auto-failed";
+
+    /// <summary><see cref="RebuildNotice"/>'s kind, raised by the game poll only: no CLI run polls games with a <see cref="Notice"/>
+    /// handler, so it is never handed over and <see cref="HandedNotice"/> doesn't take it.</summary>
+    public const string RebuildKind = "rebuild";
 
     // in the first failed game's folder: the automatic run's failures as their notification named them, for the app to word
     // a CLI run's (HandedNotice), never another game's run
@@ -4191,9 +4196,17 @@ public sealed partial class ScsKiller : IScsKiller
     public IReadOnlyList<GameState> DriverStaleGames()
     {
         List<GameState> stale;
-        lock (_lock) stale = _games.Where(s => s.Status == GameStatus.Stale && _driverStale.GetValueOrDefault(s.Game.Id) && s.NoStutter == null).ToList();
+        lock (_lock) stale = _games.Where(s => WaitsOnRebuild(s, _driverStale.GetValueOrDefault(s.Game.Id))).ToList();
         return RecentFirst(stale, Store.LoadGame);
     }
+
+    /// <summary>A stale game its scan marked as compiled for another driver (<paramref name="driverStale"/>), not one listed as
+    /// having no shader stutter: it waits on a driver-update rebuild. The rebuild list and the notice at its start share it.</summary>
+    internal static bool WaitsOnRebuild(GameState s, bool driverStale) => s.Status == GameStatus.Stale && driverStale && s.NoStutter == null;
+
+    /// <summary>A game waiting on its driver-update rebuild (<see cref="WaitsOnRebuild"/>) started.</summary>
+    public static (string Title, string Text) RebuildNotice(string name) =>
+        ($"{name} started before its rebuild.", $"The driver update cleared its compiled shaders, so it may stutter until {ForkBuild.Name} rebuilds it.");
 
     /// <summary><paramref name="games"/> with the most recently run first (<see cref="LastRun"/>), then those never run, in
     /// their given order: the game played next is the likeliest to be played again soon.</summary>
@@ -15823,6 +15836,14 @@ public sealed partial class ScsKiller : IScsKiller
         // a run already going at the first poll has no known start: its window would take in older launches too
         foreach (var id in started) if (_lastPoll is { } before) _runs[id] = new PlayWindow(before, at);
         foreach (var id in started) if (_recorderIndexes.TryGetValue(id, out var indexing)) indexing.Cancel();
+        // a start seen (not a run already going at the first poll) of a game waiting on its driver-update rebuild: it runs without its compile
+        if (_lastPoll != null)
+            foreach (var s in games.Where(s => started.Contains(s.Game.Id)))
+            {
+                bool driverStale;
+                lock (_lock) driverStale = _driverStale.GetValueOrDefault(s.Game.Id);
+                if (WaitsOnRebuild(s, driverStale)) Notice?.Invoke(s.Game.Id, RebuildNotice(s.Game.Name), RebuildKind);
+            }
         foreach (var id in now) if (_runs.TryGetValue(id, out var w)) _runs[id] = w with { To = at };
         if (_lastPoll == null)
         {
