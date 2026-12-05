@@ -113,6 +113,9 @@ static class SharingGateChecks
         c.Check("fork settings: an earlier build's values in settings.json are carried over once", () =>
             ScsKiller.CarriedOver(new(), old) is { HideUnsupported: true, LookUpKeysOnline: false, SettingsMoved: true }
             && ScsKiller.CarriedOver(new(), null) is { HideUnsupported: false, LookUpKeysOnline: false, SettingsMoved: true });
+        c.Check("fork settings: once carried over, the old keys leave settings.json; others stay", () =>
+            ScsKiller.WithoutMoved(old) is { Count: 1 } rest && rest.ContainsKey("Other")
+            && ScsKiller.WithoutMoved(rest) == null && ScsKiller.WithoutMoved(null) == null);
         c.Check("sharing gate: a launch report goes while sharing is on", () => Sent(() => true) > 0);
         c.Check("sharing gate: no launch report while sharing is off", () => Sent(() => false) == 0);
         var on = true;

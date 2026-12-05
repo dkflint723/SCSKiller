@@ -62,6 +62,7 @@ static class AesKeyDialog
         var saved = new Button { Content = "2. Load saved page…" };
         var ring = new ProgressRing { IsActive = false, IsVisible = false, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false };
+        Avalonia.Automation.AutomationProperties.SetLiveSetting(status, Avalonia.Automation.AutomationLiveSetting.Polite);   // a screen reader reads each step and the outcome
         panel.Children.Add(new StackPanel
         {
             Spacing = 4,

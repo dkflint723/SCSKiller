@@ -343,7 +343,7 @@ public static class Updater
         {
             // reads the entitlements; stable's feed is on GitHub and needs no token, so a backend that's down mustn't stop it
             try { await Host.Account.GetAccessTokenAsync(); }
-            catch (Exception e) when (e is not OperationCanceledException || e is TaskCanceledException) { }   // optional here: a malformed answer (Json, KeyNotFound, InvalidOperation, Format, NotSupported) too
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or AccountException) { }
             var channel = backToStable ? UpdateChannels.Stable : Chosen();
             if (ready != null && Usable(ready) is null) Stage(null);   // another channel's download, even if this check fails
             var m = Manager(channel, backToStable);
@@ -368,7 +368,7 @@ public static class Updater
                     if (UpdateFeeds.PackageHold(Tries(), DateTimeOffset.Now, asked, AppVersion.Parse(info.TargetFullRelease.Version.ToString())?.Channel != UpdateChannels.Stable) is { } until)
                     {
                         Log($"The download of {info.TargetFullRelease.Version} waits until {until:g}");
-                        Problem = asked ? $"The update was downloaded too many times today. {ForkBuild.Name} tries again at {until:g}." : null;   // a click skips only the backoff
+                        Problem = asked ? $"The update was downloaded too many times today. SCSKiller tries again at {until:g}." : null;   // a click skips only the backoff
                         return;
                     }
                     Downloading = info.TargetFullRelease.Version.ToString();
@@ -404,14 +404,14 @@ public static class Updater
         catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
         {
             Log("The update server asked SCSKiller to wait (429)");
-            Problem = asked ? $"The update server asked {ForkBuild.Name} to wait. It checks again by itself later." : null;
+            Problem = asked ? "The update server asked SCSKiller to wait. It checks again by itself later." : null;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
         {
             Log($"Couldn't check for updates: {e.GetType().Name}: {e.Message}");
             // offline or a hiccup: the next check retries; say so only once it has kept failing for a day
-            Problem = ++failures >= 24 ? $"Couldn't reach the update server for a while. {ForkBuild.Name} keeps trying."
-                : asked ? $"Couldn't reach the update server. {ForkBuild.Name} tries again within the hour." : null;
+            Problem = ++failures >= 24 ? "Couldn't reach the update server for a while. SCSKiller keeps trying."
+                : asked ? "Couldn't reach the update server. SCSKiller tries again within the hour." : null;
         }
         catch (Exception e)
         {
@@ -485,7 +485,7 @@ public static class Updater
             for (var i = 0; i < 20 && Busy.IsHeld(); i++) await Task.Delay(100);   // our worker lets go just after the item ends
             if (Busy.IsHeld())
             {
-                Problem = Busy.Untrusted() ?? $"The background rebuild after a driver update is compiling. The update installs when {ForkBuild.Name} quits after it has finished.";
+                Problem = Busy.Untrusted() ?? "The background rebuild after a driver update is compiling. The update installs when SCSKiller quits after it has finished.";
                 Log($"Restart to update: {Problem}");
                 return false;
             }

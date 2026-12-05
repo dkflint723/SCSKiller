@@ -18,5 +18,12 @@ static class InstallerChecks
         c.Check("installer: a Flatpak's line is unchanged", () => new Installation(InstallKind.Flatpak).UpdatesFrom == "Updates come from your software store.");
         c.Check("installer: a package's line is unchanged", () => new Installation(InstallKind.Package).UpdatesFrom == "Updates come from your package manager.");
         c.Check("installer: notifications carry Kindling's own package name", () => ToastActivator.VelopackAumid == "velopack.Kindling");
+        // read as text: the updater's entries return on Updates (never true here), not on Installed (true for an installed copy);
+        // an upstream merge that gates one on Installed again, or drops a guard, fails here
+        c.Check("installer: the updater's entries (start, apply at start, check) stop on Updates, none on Installed", () =>
+            UpdaterSource() is var lines && lines.Count(l => l.Trim() == "if (!Updates) return;") == 3 && !lines.Any(l => l.Contains("if (!Installed)")));
     }
+
+    static List<string> UpdaterSource([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        [.. File.ReadLines(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", "SCSKiller.Core", "App", "Updater.cs"))];
 }

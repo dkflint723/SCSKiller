@@ -18,9 +18,20 @@ permissions:
   contents: read
 
 jobs:
-  # Kindling: only its own -dkfork tags build here; the header's private/public split is upstream's
-  build:
+  # Kindling: only its own -dkfork tags build here; the header's private/public split is upstream's.
+  # A tag publish.ps1 would refuse (vX.Y.Z-dkfork[.N]) fails here in seconds, not after the whole build.
+  version:
     if: contains(github.ref_name, '-dkfork')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-dkfork(\.[0-9A-Za-z-]+)*$ ]] || { echo "::error::$TAG isn't vX.Y.Z-dkfork[.N], which publish.ps1 requires"; exit 1; }
+
+  build:
+    needs: version
     uses: ./.github/workflows/build.yml
 
   draft:

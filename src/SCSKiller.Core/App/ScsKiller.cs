@@ -530,10 +530,13 @@ public sealed partial class ScsKiller : IScsKiller
         {
             if (_fork != null) return _fork;
             var f = Store.LoadFork();
-            if (f.SettingsMoved) return _fork = f;
-            f = CarriedOver(f, Settings.Unknown);
-            try { Store.SaveFork(f); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // carried over again at the next start
+            try
+            {
+                if (!f.SettingsMoved) Store.SaveFork(f = CarriedOver(f, Settings.Unknown));
+                // gone from settings.json once kept here (each start until it is): a damaged fork.json finds nothing to carry over again
+                if (WithoutMoved(Settings.Unknown) is { } rest) Settings = Settings with { Unknown = rest };
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // tried again at the next start
             return _fork = f;
         }
         set
@@ -553,8 +556,13 @@ public sealed partial class ScsKiller : IScsKiller
     internal static ForkSettings CarriedOver(ForkSettings f, IReadOnlyDictionary<string, System.Text.Json.JsonElement>? old)
     {
         bool On(string key) => old != null && old.TryGetValue(key, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.True;
-        return f with { HideUnsupported = f.HideUnsupported || On("HideUnsupported"), LookUpKeysOnline = f.LookUpKeysOnline || On("LookUpKeysOnline"), SettingsMoved = true };
+        return f with { HideUnsupported = f.HideUnsupported || On(MovedKeys[0]), LookUpKeysOnline = f.LookUpKeysOnline || On(MovedKeys[1]), SettingsMoved = true };
     }
+    static readonly string[] MovedKeys = ["HideUnsupported", "LookUpKeysOnline"];
+
+    /// <summary>settings.json's unknown keys without the two <see cref="CarriedOver"/> moved; null when it holds neither.</summary>
+    internal static Dictionary<string, System.Text.Json.JsonElement>? WithoutMoved(IReadOnlyDictionary<string, System.Text.Json.JsonElement>? old) =>
+        old != null && MovedKeys.Any(old.ContainsKey) ? old.Where(kv => !MovedKeys.Contains(kv.Key)).ToDictionary() : null;
 
     /// <summary>Uploads may go: Settings.ShareRecordings and this unofficial build's own opt-in (<see cref="ForkSettings"/>).
     /// The app's <see cref="Sharing"/> reads it at each call.</summary>
