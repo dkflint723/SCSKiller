@@ -611,10 +611,11 @@ public partial class App : Application
     public static void ApplyStartWithWindows(bool byUser)
     {
 #if !DEBUG
-        if (Core is FakeScsKiller || Environment.ProcessPath is not { } exe) return;
-        var on = Core.Settings.StartWithWindows;
+        if (Core is not ScsKiller k || Environment.ProcessPath is not { } exe) return;
+        var on = k.StartsWithWindows;
         try
         {
+            if (!byUser) WindowsStartup.MoveOwnOfficial(exe, WindowsStartup.ReadOfficialRegistry, WindowsStartup.WriteOfficialRegistry, WindowsStartup.ReadRegistry, WindowsStartup.WriteRegistry);
             if (byUser) WindowsStartup.Set(on, exe, WindowsStartup.ReadRegistry, WindowsStartup.WriteRegistry);
             else WindowsStartup.Reconcile(on, exe, Updater.Installed && !AppStore.IsPortable, WindowsStartup.ReadRegistry, WindowsStartup.WriteRegistry, File.Exists);
         }

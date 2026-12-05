@@ -112,6 +112,8 @@ static class KeyLookupChecks
             var got = KeyCollection.Parse(flood);
             return got is [var only] && only == new KeyEntry("Game Three", K('E')) && clock.ElapsedMilliseconds < 500;
         });
+        c.Check("key file: a JSON name loses its bidi and zero-width characters", () =>
+            KeyCollection.ParseFile($"{{\"Game‮ Four​\": \"{K('F')}\"}}").Named is [var e] && e == new KeyEntry("Game Four", K('F')));
     }
 
     static bool InTemp(Func<string, bool> check)

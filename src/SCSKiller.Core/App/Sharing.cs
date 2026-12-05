@@ -161,7 +161,7 @@ public sealed class Sharing
         IProgress<string>? log = null)
     {
         this.dataDir = dataDir;
-        file = new(Path.Combine(dataDir, ForkBuild.UploadDevice), "SCSKiller sharing registration", keyring, log);   // this unofficial build's own device: never an official build's upload.dat
+        file = new(Path.Combine(dataDir, ForkBuild.UploadDevice), KeyringLabel, keyring, log);   // this unofficial build's own device: never an official build's upload.dat
         this.enabled = enabled;
         this.routes = routes ?? RouteFailover.Default;
         http = new HttpClient(this.routes, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(60) };
@@ -786,7 +786,9 @@ public sealed class Sharing
     }
 
     const string KeyringWaits = "Sharing waits for the system keyring, which holds this PC's sharing registration and is locked or not running.";
-    const string KeyringUnreadable = "This PC's sharing registration in the system keyring can't be read. Delete \"SCSKiller sharing registration\" there to register again.";
+    // this build's own: an official build's item is labeled "SCSKiller sharing registration", and the message says to delete it
+    const string KeyringLabel = ForkBuild.Name + " sharing registration";
+    const string KeyringUnreadable = "This PC's sharing registration in the system keyring can't be read. Delete \"" + KeyringLabel + "\" there to register again.";
 
     async Task<string?> DeviceTokenAsync(CancellationToken ct)
     {
@@ -823,7 +825,7 @@ public sealed class Sharing
         catch (Exception e)   // registered all the same: kept for this run, since registering again counts against the server's limit
         {
             held = registered;
-            Problem = $"Couldn't save this PC's sharing registration ({e.Message}). It is used until SCSKiller closes.";
+            Problem = $"Couldn't save this PC's sharing registration ({e.Message}). It is used until {ForkBuild.Name} closes.";
         }
         return registered.Token;
     }

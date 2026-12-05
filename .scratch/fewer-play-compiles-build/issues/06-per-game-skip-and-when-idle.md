@@ -17,4 +17,6 @@ Built on 2026-11-21. Decided with the user: a labelled **Later** dropdown beside
 
 Skip means what the notification's Skip means today: the game isn't offered again for this driver and game build. It doesn't keep the game out of the when-idle or right-away rebuilds, which don't read the skip list, so "no rebuild for this driver" above holds only in the Ask mode, where nothing rebuilds by itself. Making Skip also stop those rebuilds would change the notification's Skip in those modes and the command line's counts; it waits on the user's decision.
 
+Decided 2026-12-05: Skip also stops the automatic rebuilds. The when-idle and right-away rebuilds queue only games not skipped for this driver and game build (`IdleRewarmGames` reads `OfferedStaleGames`); the scheduled `rewarm-stale --if-driver-changed` leaves skipped games out of its count too. A plain `rewarm-stale`, typed by the user, still rebuilds every stale game, as Add to queue does.
+
 Not seen in a running app: no game waits on a rebuild on this PC now, so the menu can't show on real data, and the app's design mode with sample games would open a window here. Both menus find their row through the flyout's target button when they open; that this works, in the Windows app and in the Avalonia (Linux) one, is unverified until a run.

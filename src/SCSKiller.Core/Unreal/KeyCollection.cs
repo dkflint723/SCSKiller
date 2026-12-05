@@ -89,22 +89,14 @@ public sealed class KeyCollection
         var memos = tried is { } t ? Remembered(t.File) : [];
         var mineMemo = tried is { } t1 ? Memo(t1.Stamp, mine) : null;
         var local = 0;   // imported keys tried in this pass
-        string Mine(int i) => i < byName ? $"the key imported for \"{mine[i].Name}\"" : $"imported {mine[i].Name}";
         if (mine.Count > 0 && (userRequested || mineMemo == null || memos.ElementAtOrDefault(1) != mineMemo))
         {
             stage?.Report("Trying your imported keys…");
-            for (; local < mine.Count; local++)
-            {
-                ct.ThrowIfCancellationRequested();
-                if (local < byName || local == byName && mine.Count - local == 1) log?.Report($"checking {Mine(local)}");
-                else if (local == byName) log?.Report($"checking {mine.Count - local} imported unnamed keys");   // one line, not one per key
-                if (!trySet(mine[local].Key)) continue;
-                if (tried is { } found) Forget(found.File);
-                return new(KeyLookupOutcome.Unlocked, $"Unlocked with {Mine(local)}, from your imported keys.", mine[local].Name, local + 1);
-            }
-            Remember(tried, 1, mineMemo);
+            var r = TryImported(had.Named, had.Unnamed, known, trySet, log, ct, tried);
+            if (r.Outcome == KeyLookupOutcome.Unlocked) return r with { Message = $"{r.Message.TrimEnd('.')}, from your imported keys." };
+            local = r.Tried;
         }
-        var mineNote = local == 0 ? "" : local == 1 ? $"Your {(byName > 0 ? $"imported key for \"{mine[0].Name}\"" : Mine(0))} doesn't open this game's files. "
+        var mineNote = local == 0 ? "" : local == 1 ? $"Your {(byName > 0 ? $"imported key for \"{mine[0].Name}\"" : $"imported {mine[0].Name}")} doesn't open this game's files. "
             : $"None of your {local} imported keys for this game opens its files. ";
         if (!online)
             return local > 0 ? new(KeyLookupOutcome.NoWorkingKey, mineNote.TrimEnd(), Tried: local)
@@ -333,7 +325,7 @@ public sealed class KeyCollection
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-            request.Headers.UserAgent.ParseAdd(RouteFailover.UserAgent(RouteFailover.Product, AppVersion.Current, RouteFailover.Os));   // this unofficial build's name
+            request.Headers.UserAgent.ParseAdd(ForkBuild.Product);   // the name alone: no version or Windows build goes to the forum
             request.Headers.Accept.ParseAdd("text/html");
             using var r = await http.SendAsync(request, cts.Token);   // buffered: over MaxResponseContentBufferSize is an HttpRequestException
             if (r.RequestMessage?.RequestUri is { } final && final.Scheme != Uri.UriSchemeHttps) return (null, "the key list's address redirected away from https");
@@ -443,7 +435,8 @@ public sealed class KeyCollection
         void Add(string? name, string key)
         {
             if (named.Count + unnamed.Count >= MaxEntries) return;
-            name = ListNumber.Replace(Regex.Replace(name ?? "", @"\s+", " ").Trim(Separators), "").Trim(Separators);
+            // cleaned as a page's lines are: a JSON name doesn't pass through Lines, and may hold bidi or zero-width characters
+            name = ListNumber.Replace(Regex.Replace(Clean(name ?? "", tabs: true), @"\s+", " ").Trim(Separators), "").Trim(Separators);
             if (name.Length == 0 || Label.IsMatch(name)) unnamed.Add(key);   // "AES Key: 0x...", FModel's "mainKey": a key for no game in particular
             else if (new KeyEntry(name, key) is var e && !LongHex.IsMatch(name) && Valid(e)) named.Add(e);
         }

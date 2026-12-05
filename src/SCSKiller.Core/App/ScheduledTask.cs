@@ -59,7 +59,9 @@ public static class ScheduledTask
         if (OfficialRunsThis()) Schtasks(throwOnError, "/Delete", "/TN", OfficialName, "/F");
     }
 
-    static bool OfficialRunsThis() => TaskExe() is { } mine && IsOwn(Schtasks(false, out var xml, "/Query", "/TN", OfficialName, "/XML") ? xml : null, mine);
+    // either CLI of this copy: an older install may have registered scskiller.exe before scskillerw.exe was published
+    static bool OfficialRunsThis() => TaskExe() is { } mine && Schtasks(false, out var xml, "/Query", "/TN", OfficialName, "/XML")
+        && new[] { "scskillerw.exe", "scskiller.exe" }.Any(n => IsOwn(xml, Path.Combine(Path.GetDirectoryName(mine)!, n)));
 
     /// <summary>Whether a task's XML (schtasks /Query /XML; null = no such task) runs <paramref name="exe"/>, by full path, case ignored.</summary>
     internal static bool IsOwn(string? xml, string exe)

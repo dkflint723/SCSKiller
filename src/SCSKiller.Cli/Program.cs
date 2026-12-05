@@ -605,8 +605,8 @@ async Task<int> RewarmStale(bool ifDriverChanged)
 {
     using var awake = KeepAwake.Start();   // before the first await: still on the main thread
     var k = await Open();
-    var stale = ifDriverChanged ? k.DriverStaleGames() : k.StaleGames();
-    if (stale.Count == 0) { Console.WriteLine("nothing to re-warm"); return 0; }
+    var stale = ifDriverChanged ? k.OfferedStaleGames() : k.StaleGames();   // the scheduled run: a game skipped for this driver isn't counted or rebuilt
+    if (stale.Count == 0) { Console.WriteLine(ifDriverChanged && k.DriverStaleGames(ordered: false).Count > 0 ? "nothing to re-warm: the user skipped them for this driver" : "nothing to re-warm"); return 0; }
     switch (k.Settings.OnDriverUpdate)
     {
         case DriverUpdateMode.Off:

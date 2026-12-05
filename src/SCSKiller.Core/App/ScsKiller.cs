@@ -4283,11 +4283,11 @@ public sealed partial class ScsKiller : IScsKiller
     /// whichever is later; null = neither. Kept when the game was updated since, unlike <see cref="GameState.PlayedAt"/>.</summary>
     internal static DateTimeOffset? LastRun(GameRecord rec) => new[] { rec.LastPlay?.From, rec.FirstLaunch?.At }.Max();
 
-    /// <summary>What the scheduled re-warm queues "when idle": <see cref="DriverStaleGames"/> but one whose idle warm was held
-    /// back (<see cref="RulesGrew"/>) for this driver and these rules, until either changes. The notification and the
-    /// library still list it: its cache is gone.</summary>
+    /// <summary>What the scheduled re-warm queues "when idle", and Right away queues: <see cref="OfferedStaleGames"/> (a game
+    /// skipped for this driver isn't rebuilt by itself) but one whose idle warm was held back (<see cref="RulesGrew"/>) for this
+    /// driver and these rules, until either changes. The notification and the library still list it: its cache is gone.</summary>
     public IReadOnlyList<GameState> IdleRewarmGames() =>
-        DriverStaleGames().Where(s => s.Engine is not { } e || Store.LoadGame(s.Game.Id).IdleHeldBack != HeldBackKey(RulesFile.Current.Hash(e))).ToList();
+        OfferedStaleGames().Where(s => s.Engine is not { } e || Store.LoadGame(s.Game.Id).IdleHeldBack != HeldBackKey(RulesFile.Current.Hash(e))).ToList();
 
     /// <summary>The driver-update choice Right away (<see cref="Settings.DriverRightAway"/>): <see cref="IdleRewarmGames"/>
     /// queued with <see cref="EnqueueRightAway"/>. How many were queued.</summary>

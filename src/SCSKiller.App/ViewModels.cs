@@ -1891,11 +1891,13 @@ public sealed class SettingsVm : Bindable
         ? $"Recordings use {Format.Bytes(r.Sum(g => g.RecordingBytes))} in {r.Count} game{(r.Count == 1 ? "" : "s")}" : "No recordings on disk";
     public bool? StartWithWindows
     {
-        get => S.StartWithWindows;
+        get => App.Core is ScsKiller k ? k.StartsWithWindows : S.StartWithWindows;
         set
         {
-            if (value is not { } v || v == S.StartWithWindows) return;
-            S = S with { StartWithWindows = v };
+            if (value is not { } v || v == StartWithWindows) return;
+            // this build's own (fork.json): an official build reads settings.json's and would drop its own sign-in entry
+            if (App.Core is ScsKiller k) k.ForkSettings = k.ForkSettings with { StartWithWindows = v };
+            else S = S with { StartWithWindows = v };
             App.ApplyStartWithWindows(byUser: true);
         }
     }

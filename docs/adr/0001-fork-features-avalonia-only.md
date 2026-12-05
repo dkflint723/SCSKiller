@@ -1,0 +1,3 @@
+# Fork features go to the Avalonia app only
+
+Kindling ships the Avalonia app (`src/SCSKiller.Ui`, the one `build/publish.ps1` builds); the WinUI app (`src/SCSKiller.App`) is upstream's and isn't shipped. Kindling's own features are built in the Avalonia app and the shared core only, and are no longer ported to the WinUI app: two copies had already drifted ("Hide unsupported" exists only in the Avalonia app), and each port doubled the work for an app nobody runs. The WinUI app still has to build, and a fork change that would make it harm an official install beside it (shared settings, registry values, scheduled tasks) is still fixed there. Decided 2026-12-05.
