@@ -616,7 +616,7 @@ public sealed class LibraryVm : Bindable
         var queue = core.Queue.Where(q => !q.PlanCheck).ToList();
         var queued = queue.Where(Fmt.Active).Select(q => q.GameId).ToHashSet();
         // games waiting on a driver-update rebuild, for the Later menu and the skipped note: none read while none waits
-        var rebuild = core.DriverStaleGames().Select(s => s.Game.Id).ToHashSet();
+        var rebuild = core.DriverStaleGames(ordered: false).Select(s => s.Game.Id).ToHashSet();
         var skipped = rebuild.Count > 0 ? core.SkippedStaleGames() : new HashSet<string>();
         var rows = Games.ToDictionary(r => r.Id);
         Games = [.. list.Select(g =>

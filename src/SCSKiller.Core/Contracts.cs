@@ -789,8 +789,9 @@ public interface IScsKiller
     /// <summary>Games warmed for an older driver (or game version) than the current one.</summary>
     IReadOnlyList<GameState> StaleGames();
     /// <summary>The stale games warmed for another driver than the current one: what the driver-update notification lists
-    /// (a game stale only because SCSKiller plans more has its own "when idle" plan check).</summary>
-    IReadOnlyList<GameState> DriverStaleGames();
+    /// (a game stale only because SCSKiller plans more has its own "when idle" plan check). <paramref name="ordered"/>: in
+    /// rebuild order, which reads each game's record; off for callers that only need which games.</summary>
+    IReadOnlyList<GameState> DriverStaleGames(bool ordered = true);
     /// <summary>The user chose Skip: don't offer the current stale set again until the driver changes.</summary>
     void DismissStale();
     /// <summary>The user skipped one game in the Library: not offered again for this driver and game build, as

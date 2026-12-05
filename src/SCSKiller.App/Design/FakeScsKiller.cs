@@ -371,7 +371,7 @@ public sealed class FakeScsKiller : IScsKiller
     GameState Reread(int i) => games[i] = games[i] with { Middleware = games[i].Middleware is { } m ? [.. m] : games[i].AntiCheat == AntiCheat.None ? [] : null };
 
     public IReadOnlyList<GameState> StaleGames() { lock (gate) return games.Where(g => g.Status == GameStatus.Stale).ToList(); }
-    public IReadOnlyList<GameState> DriverStaleGames() => StaleGames().Where(g => g.WarmedDriverVersion != vendor.Gpu.DriverVersion).ToList();
+    public IReadOnlyList<GameState> DriverStaleGames(bool ordered = true) => StaleGames().Where(g => g.WarmedDriverVersion != vendor.Gpu.DriverVersion).ToList();
     public void DismissStale() { }
     public void DismissStale(string gameId) { }
     public IReadOnlySet<string> SkippedStaleGames() => new HashSet<string>();

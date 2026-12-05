@@ -60,5 +60,36 @@ static class KeyLookupChecks
             Give(replace: true, [First], [First, Second]) is (true, [var only]) && only == KeyB);
         c.Check("key lookup: Change that finds no working key leaves the stored one", () =>
             Give(replace: true, [First], []) is (false, [var only]) && only == KeyA);
+        c.Check("key lookup: a key already stored isn't stored again, so a lookup goes on", () =>
+            InTemp(dir =>
+            {
+                var keys = new UnrealKeys(dir);
+                IReadOnlyCollection<FGuid> opened(FAesKey _) => [First];
+                return keys.Set(Sample, KeyA, opened, Containers).Stored
+                    && keys.Set(Sample, KeyA, opened, Containers) is (false, ["it's already stored"]) && keys.Stored(Sample).Count == 1;
+            }));
+
+        // a saved page with two keys listed for the game: the second opens it
+        var page = $"<html><body><p>Other Game: {KeyA}<br>Sample: {KeyA}<br>Sample: {KeyB}</p></body></html>";
+        bool OnlyB(string key) => key.Contains(KeyB[2..], StringComparison.OrdinalIgnoreCase);
+        c.Check("key lookup: a saved page's second key for the game unlocks it", () => InTemp(dir =>
+            new KeyCollection(dir).LookUpAsync(KeyCollection.DefaultUrl, ["Sample"], OnlyB, userRequested: true, savedPage: page).Result
+                is { Outcome: KeyLookupOutcome.Unlocked, Tried: 2 }));
+        c.Check("key lookup: a background lookup doesn't try the same keys twice", () => InTemp(dir =>
+        {
+            var list = new KeyCollection(dir);
+            var tried = (Path.Combine(dir, "aes.lookup"), "stamp1");
+            var first = list.LookUpAsync(KeyCollection.DefaultUrl, ["Sample"], _ => false, userRequested: false, tried, savedPage: page).Result;
+            var again = list.LookUpAsync(KeyCollection.DefaultUrl, ["Sample"], _ => false, userRequested: false, tried, savedPage: page).Result;
+            return first is { Outcome: KeyLookupOutcome.NoWorkingKey, Tried: 2 } && again.Outcome == KeyLookupOutcome.AlreadyTried;
+        }));
+    }
+
+    static bool InTemp(Func<string, bool> check)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kindling-checks-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try { return check(dir); }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 }

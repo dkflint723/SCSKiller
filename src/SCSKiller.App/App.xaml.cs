@@ -106,7 +106,7 @@ public partial class App : Application
             real.ChannelAccess = async () => (await Account.GetAccessTokenAsync(), Account.Status?.Ent);
             // the entitlements first: the update check picks the channel they allow
             real.UserFetch = async () => { await Account.RefreshAsync(); await Updater.CheckAsync(); };
-            real.ActiveCheck = new ActiveCheck(AppStore.DefaultDir, () => ActiveCheck.Allowed(real.Settings), real.Vendor.Vendor);
+            real.ActiveCheck = new ActiveCheck(AppStore.DefaultDir, () => ActiveCheck.Allowed(real.Settings) && real.ForkSettings.ShareRecordings, real.Vendor.Vendor);   // this unofficial build's own opt-in too
             // not in the unattended --driver-updated launch: nobody at the PC, no game folder is written
             real.ManageRecorders = !driverUpdated && !handed;
             real.AwaitWelcome();
@@ -756,7 +756,7 @@ public partial class App : Application
             autoQueued.Add(s.Game.Id);
         }
         told ??= store.LoadNotified();
-        var (due, compile, notified) = NewShaders.Plan(Core.Games, Core.Queue, told, Core.DriverStaleGames().Select(s => s.Game.Id).ToHashSet(),
+        var (due, compile, notified) = NewShaders.Plan(Core.Games, Core.Queue, told, Core.DriverStaleGames(ordered: false).Select(s => s.Game.Id).ToHashSet(),
             DateTimeOffset.UtcNow, s => NewShaders.ModeOf(s, Core.Settings), Core.Compiling, forget.ToHashSet(), session);
         if (due.Count == 0 && notified.Count == told.Count && notified.All(e => told.GetValueOrDefault(e.Key) == e.Value)) return;
         store.SaveNotified(told = notified);   // before showing: never twice

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection.PortableExecutable;
+using System.Text;
 using CUE4Parse.Encryption.Aes;
 using CUE4Parse.UE4.Objects.Core.Misc;
 using SCSKiller.Core.App;
@@ -49,8 +50,10 @@ public sealed class UnrealKeys(string dataDir)
         catch (BadImageFormatException) { (key, how) = (null, "not found: the exe's headers don't read as a PE image (a protector's?)"); }
         why = $"{how} ({sw.Elapsed.TotalSeconds:F1} s)";
         Directory.CreateDirectory(Path.GetDirectoryName(KeyFile(game))!);
-        if (key != null) File.WriteAllText(KeyFile(game), key.KeyString);
-        else File.WriteAllLines(ScanFile(game), [stamp, why]);
+        if (key == null) File.WriteAllLines(ScanFile(game), [stamp, why]);
+        else
+            using (new AppStore.PathGate(KeyFile(game)))   // a key stored during the scan stays
+                if (!File.Exists(KeyFile(game))) AppStore.WriteAtomic(KeyFile(game), Encoding.UTF8.GetBytes(key.KeyString));
         if (key != null) KeyCollection.Forget(LookupFile(game));   // only candidates tried in vain are remembered: once this key is lost, again
         return key != null ? [new UnrealKey(key, null)] : [];
     }
@@ -68,7 +71,7 @@ public sealed class UnrealKeys(string dataDir)
     /// <summary>Forgets the stored keys and the failed-scan note: the next detection scans the exe again.</summary>
     public void Remove(Game game)
     {
-        File.Delete(KeyFile(game));
+        using (new AppStore.PathGate(KeyFile(game))) File.Delete(KeyFile(game));
         File.Delete(ScanFile(game));
     }
 
@@ -87,10 +90,12 @@ public sealed class UnrealKeys(string dataDir)
         var add = new List<UnrealKey>();
         var covered = new HashSet<FGuid>();   // the containers the kept keys open
         var refused = new List<string>();
+        var had = Stored(game);   // a key stored already unlocks nothing new: a lookup goes on to the next candidate
         foreach (var (n, key) in lines)
         {
-            var guids = key != null ? opened(key.Aes) : [];
+            var guids = key != null && !had.Contains(key) ? opened(key.Aes) : [];
             var why = key == null ? "not a key (0x and 64 hex digits)"
+                : had.Contains(key) ? "it's already stored"
                 : key.Guid is { } g && present?.Contains(g) == false ? "no archive in this game has that GUID"
                 : key.Guid is { } h && !guids.Contains(h) ? "it doesn't open the archives with that GUID"
                 : guids.Count == 0 ? "it doesn't open this game's files" : null;
@@ -98,9 +103,12 @@ public sealed class UnrealKeys(string dataDir)
             else refused.Add(lines.Count > 1 ? $"line {n}: {why}" : why);
         }
         if (add.Count == 0) return (false, refused);
-        var keep = Stored(game).Where(k => opened(k.Aes) is { Count: > 0 } its && !(replace && its.All(covered.Contains)));
-        Directory.CreateDirectory(Path.GetDirectoryName(KeyFile(game))!);
-        File.WriteAllLines(KeyFile(game), keep.Concat(add).Distinct().Select(k => k.Line));
+        // read and written under the file's gate: a lookup and a pasted key (or the app and the command line) at once both stay
+        using (new AppStore.PathGate(KeyFile(game)))
+        {
+            var keep = Stored(game).Where(k => opened(k.Aes) is { Count: > 0 } its && !(replace && its.All(covered.Contains)));
+            AppStore.WriteAtomic(KeyFile(game), Encoding.UTF8.GetBytes(string.Join(Environment.NewLine, keep.Concat(add).Distinct().Select(k => k.Line)) + Environment.NewLine));
+        }
         File.Delete(ScanFile(game));
         KeyCollection.Forget(LookupFile(game));   // only candidates tried in vain are remembered: once these keys are lost, again
         return (true, refused);

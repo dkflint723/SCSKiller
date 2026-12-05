@@ -4254,11 +4254,11 @@ public sealed partial class ScsKiller : IScsKiller
     public IReadOnlyList<GameState> StaleGames() => Games.Where(s => s.Status == GameStatus.Stale).ToList();
     /// <summary>The games compiled for another driver, in the order they rebuild (<see cref="RecentFirst"/>): every rebuild path
     /// queues them from this list, and the queue runs its waiting items in the order they were added.</summary>
-    public IReadOnlyList<GameState> DriverStaleGames()
+    public IReadOnlyList<GameState> DriverStaleGames(bool ordered = true)
     {
         List<GameState> stale;
         lock (_lock) stale = _games.Where(s => WaitsOnRebuild(s, _driverStale.GetValueOrDefault(s.Game.Id))).ToList();
-        return RecentFirst(stale, Store.LoadGame);
+        return ordered ? RecentFirst(stale, Store.LoadGame) : stale;
     }
 
     /// <summary>A stale game its scan marked as compiled for another driver (<paramref name="driverStale"/>), not one listed as
@@ -4715,7 +4715,7 @@ public sealed partial class ScsKiller : IScsKiller
         if (!CanLookUpKey(s, HasEncryptionKey(gameId), replace)) return new(KeyLookupOutcome.NoWorkingKey, $"{s.Game.Name}'s files aren't encrypted, or it already has a working key.");
         var r = await LookUpKey(s.Game, savedPage, true, true, ct, stage, replace);
         // a saved page is now the cached list: the other encrypted games get their lookup from it
-        if (savedPage != null && r.Outcome != KeyLookupOutcome.FetchFailed) StartKeyLookups(Games.Where(s => s.Game.Id != gameId));
+        if (savedPage != null && r.Outcome != KeyLookupOutcome.FetchFailed) StartKeyLookups(Games.Where(s => s.Game.Id != gameId), savedPage);
         return r;
     }
 
@@ -4791,23 +4791,24 @@ public sealed partial class ScsKiller : IScsKiller
     /// <summary>A background pass after a scan over its encrypted Unreal games: each tries the user's imported keys (always:
     /// nothing leaves the PC), then, with Settings.LookUpKeysOnline and none of them working, the list, fetched at most daily.
     /// Once per exe build and candidates (aes.lookup), so a new import retries; a key found re-evaluates the game. Only the
-    /// game's files are read (no exe scan, no process). Never blocks the scan.</summary>
-    void StartKeyLookups(IEnumerable<GameState> states)
+    /// game's files are read (no exe scan, no process). Never blocks the scan.
+    /// <paramref name="savedPage"/>: a page the user just loaded, read instead of the list; it needs no setting, nothing goes online.</summary>
+    void StartKeyLookups(IEnumerable<GameState> states, string? savedPage = null)
     {
         var games = states.Where(s => s.Engine is { Family: "Unreal", Encrypted: true }).Select(s => s.Game).ToList();
         if (games.Count == 0) return;
-        lock (_scanLock) KeyLookupPass = KeyLookupPass.ContinueWith(_ => LookUpKeys(games), TaskScheduler.Default).Unwrap();
+        lock (_scanLock) KeyLookupPass = KeyLookupPass.ContinueWith(_ => LookUpKeys(games, savedPage), TaskScheduler.Default).Unwrap();
     }
 
-    async Task LookUpKeys(List<Game> games)
+    async Task LookUpKeys(List<Game> games, string? savedPage)
     {
         var fetched = true;   // false after a failed fetch: the next game's would fail the same way, its imported keys are still tried
         foreach (var g in games)
             try
             {
-                var online = fetched && Settings.LookUpKeysOnline;   // read per game: turned off meanwhile
+                var online = savedPage != null || fetched && Settings.LookUpKeysOnline;   // read per game: turned off meanwhile
                 if (!online && KeyList.Imported().Count == 0 && KeyList.ImportedUnnamed().Count == 0) return;
-                var r = await LookUpKey(g, null, false, online, CancellationToken.None);
+                var r = await LookUpKey(g, savedPage, false, online, CancellationToken.None);
                 if (r.Outcome == KeyLookupOutcome.AlreadyTried) continue;
                 Log?.Report($"{g.Name}: AES key lookup: {r.Message}");
                 if (r.Outcome == KeyLookupOutcome.Unlocked) Refresh(g);
@@ -16407,7 +16408,8 @@ public sealed partial class ScsKiller : IScsKiller
             {
                 bool driverStale;
                 lock (_lock) driverStale = _driverStale.GetValueOrDefault(s.Game.Id);
-                if (WaitsOnRebuild(s, driverStale)) Notice?.Invoke(s.Game.Id, RebuildNotice(s.Game.Name), RebuildKind);
+                // a game skipped for this driver won't be rebuilt: no notice promising it
+                if (WaitsOnRebuild(s, driverStale) && !Skipped(Store.LoadDismissed(), s.Game.Id, StaleKey(s))) Notice?.Invoke(s.Game.Id, RebuildNotice(s.Game.Name), RebuildKind);
             }
         foreach (var id in now) if (_runs.TryGetValue(id, out var w)) _runs[id] = w with { To = at };
         if (_lastPoll == null)

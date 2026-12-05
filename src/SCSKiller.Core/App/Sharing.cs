@@ -643,6 +643,8 @@ public sealed class Sharing
         if (report() is not { } r) return false;
         async Task<HttpResponseMessage> Post(OutcomeReport sent)
         {
+            // again before each send: turned off while the report was read or an earlier try went
+            if (!enabled()) throw new InvalidOperationException("sharing was turned off");
             var request = new HttpRequestMessage(HttpMethod.Post, new Uri(routes.Primary, "v1/report")) { Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(sent, Json)) };
             request.Content.Headers.ContentType = new("application/json");
             return await http.SendAsync(request, ct);
