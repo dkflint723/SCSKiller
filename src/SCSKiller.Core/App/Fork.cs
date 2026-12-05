@@ -23,6 +23,8 @@ public static class ForkBuild
     /// <summary>The User-Agent comment in place of the channel.</summary>
     public const string Comment = "unofficial fork of SCSKiller";
     public const string UploadDevice = "upload-fork.dat";
+    /// <summary>This build's Patreon sign-in, never an official build's auth.dat: no official token leaves here without a sign-in in this build.</summary>
+    public const string AuthFile = "auth-fork.dat";
     public const string SettingsFile = "fork.json";
     /// <summary>games\&lt;id&gt;\: written by an earlier Kindling build, which held back a recording with a launch it couldn't
     /// vouch for (recorded without NVAPI state). This build writes no markers, but honors these until the recording is cleared.</summary>
@@ -146,4 +148,6 @@ public readonly record struct ForkContent(bool ChainedNow = false, ReShadeInstal
 
 /// <summary>fork.json: this build's own settings, which no official build reads or rewrites.</summary>
 /// <param name="ShareRecordings">uploads from this unofficial build, besides Settings.ShareRecordings: off until the user ticks it</param>
-public sealed record ForkSettings(bool ShareRecordings = false);
+/// <param name="StartWithWindows">Windows: this build's own sign-in entry (WindowsStartup), never settings.json's, which an official
+/// build reads; null until the user chooses it here, then Settings.StartWithWindows stands in</param>
+public sealed record ForkSettings(bool ShareRecordings = false, bool? StartWithWindows = null);

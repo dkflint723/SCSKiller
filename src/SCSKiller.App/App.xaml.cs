@@ -282,7 +282,7 @@ public partial class App : Application
     {
         if ((Core as ScsKiller)?.RewarmRightAway() > 0) return true;
         if (!notifications || !Core.ShouldNotifyStale()) return false;
-        var stale = Core.DriverStaleGames();
+        var stale = Core.OfferedStaleGames();
         var about = $"{(Core as ScsKiller)?.DriverId}|{string.Join('|', stale.Select(g => g.Game.Id).Order())}";
         if (about != toldDriver) AppNotificationManager.Default.Show(DriverToast(stale));
         toldDriver = about;
@@ -804,7 +804,7 @@ public partial class App : Application
     static void OnToast(IDictionary<string, string> args, bool relaunched = false)
     {
         // called after the scan: a driver toast names no games, they are the stale ones
-        string[] Ids() => args.TryGetValue("games", out var list) ? list.Split('|') : Core.DriverStaleGames().Select(g => g.Game.Id).ToArray();
+        string[] Ids() => args.TryGetValue("games", out var list) ? list.Split('|') : Core.OfferedStaleGames().Select(g => g.Game.Id).ToArray();
         switch (ActionOf(args))
         {
             case "shaders-compile":

@@ -58,7 +58,7 @@ public sealed class Account
     public Account(string dataDir, RouteFailover? routes = null, Action<Uri>? openBrowser = null, TimeProvider? clock = null,
         IKeyring? keyring = null, IProgress<string>? log = null)
     {
-        file = new(Path.Combine(dataDir, "auth.dat"), "SCSKiller sign-in", keyring, log);
+        file = new(Path.Combine(dataDir, ForkBuild.AuthFile), "SCSKiller sign-in", keyring, log);
         this.routes = routes ?? RouteFailover.Default;
         http = new HttpClient(this.routes, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(60) };
         this.openBrowser = openBrowser ?? (u => Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true })?.Dispose());

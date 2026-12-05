@@ -69,6 +69,16 @@ static class KeyLookupChecks
                     && keys.Set(Sample, KeyA, opened, Containers) is (false, ["it's already stored"]) && keys.Stored(Sample).Count == 1;
             }));
 
+        ParseChecks(c);
+        c.Check("key lookup: Remove AES key drops the memo of candidates tried, so they are tried again", () => InTemp(dir =>
+        {
+            var gameDir = new AppStore(dir).GameDir(Sample.Id);
+            Directory.CreateDirectory(gameDir);
+            File.WriteAllText(Path.Combine(gameDir, "aes.lookup"), "memo");
+            new UnrealKeys(dir).Remove(Sample);
+            return !File.Exists(Path.Combine(gameDir, "aes.lookup"));
+        }));
+
         // a saved page with two keys listed for the game: the second opens it
         var page = $"<html><body><p>Other Game: {KeyA}<br>Sample: {KeyA}<br>Sample: {KeyB}</p></body></html>";
         bool OnlyB(string key) => key.Contains(KeyB[2..], StringComparison.OrdinalIgnoreCase);
@@ -83,6 +93,25 @@ static class KeyLookupChecks
             var again = list.LookUpAsync(KeyCollection.DefaultUrl, ["Sample"], _ => false, userRequested: false, tried, savedPage: page).Result;
             return first is { Outcome: KeyLookupOutcome.NoWorkingKey, Tried: 2 } && again.Outcome == KeyLookupOutcome.AlreadyTried;
         }));
+    }
+
+    // the forum page's parser on a page of the shape it reads: names and keys line by line, entities decoded, other lines dropped
+    static void ParseChecks(Checker c)
+    {
+        string K(char d) => new(d, 64);
+        var page = $"<html><body><div>Game One: 0x{K('A')}<br>Game Two = {K('B')}</div><p>Tom &amp; Jerry - {K('C')}</p>"
+            + $"<p>Short 0x1234</p><p>no key here at all, just a line of text long enough to be looked at by the parser</p></body></html>";
+        c.Check("key page: each name and key line is read, entities decoded, others dropped", () =>
+            KeyCollection.Parse(page) is [var one, var two, var three] && one == new KeyEntry("Game One", K('A'))
+            && two == new KeyEntry("Game Two", K('B')) && three == new KeyEntry("Tom & Jerry", K('C')));
+        // a line far longer than any key line: skipped at once (the backtracking Line regex took seconds on it)
+        var flood = $"<p>X{new string('-', 400_000)}{K('D')}</p><p>Game Three: {K('E')}</p>";
+        c.Check("key page: a line far longer than a key line is skipped at once", () =>
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var got = KeyCollection.Parse(flood);
+            return got is [var only] && only == new KeyEntry("Game Three", K('E')) && clock.ElapsedMilliseconds < 500;
+        });
     }
 
     static bool InTemp(Func<string, bool> check)

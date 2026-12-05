@@ -180,7 +180,7 @@ static class Activation
         }
         var core = Host.Core;
         // called after the scan: a driver toast names no games, they are the stale ones
-        string[] Ids() => args.TryGetValue("games", out var list) ? list.Split('|') : core.DriverStaleGames().Select(g => g.Game.Id).ToArray();
+        string[] Ids() => args.TryGetValue("games", out var list) ? list.Split('|') : core.OfferedStaleGames().Select(g => g.Game.Id).ToArray();
         switch (args.TryGetValue("action", out var a) ? a : null)
         {
             case "shaders-compile":

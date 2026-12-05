@@ -801,6 +801,9 @@ public interface IScsKiller
     IReadOnlySet<string> SkippedStaleGames();
     /// <summary>Ask mode and a driver-stale game (<see cref="DriverStaleGames"/>) the user hasn't skipped for this driver/game build.</summary>
     bool ShouldNotifyStale();
+    /// <summary>The driver-stale games the notification names and its buttons queue: those not skipped for this driver and
+    /// game build, in rebuild order unless <paramref name="ordered"/> is off.</summary>
+    IReadOnlyList<GameState> OfferedStaleGames(bool ordered = true);
     /// <summary>Registers (Ask/WhenIdle) or removes (Off) the sign-in task that checks for driver updates. Call only
     /// on the user's action: it changes Task Scheduler.</summary>
     void ApplyDriverUpdateMode();

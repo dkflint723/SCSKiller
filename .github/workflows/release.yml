@@ -68,7 +68,9 @@ jobs:
           v="${TAG#v}"
           [ -f CHANGELOG.md ] || { echo "::error::no CHANGELOG.md"; exit 1; }
           awk -v v="$v" '/^## /{ p = index($0, "[" v "]") > 0; next } p' CHANGELOG.md > notes.md
-          [ -s notes.md ] || { echo "::error::CHANGELOG.md has no '## [$v]' section"; exit 1; }
+          # Kindling: a -dkfork tag has no section of its own; its changes are in [Unreleased]
+          [ -s notes.md ] || awk '/^## /{ p = index($0, "[Unreleased]") > 0; next } p' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "::error::CHANGELOG.md has no '## [$v]' or '## [Unreleased]' section"; exit 1; }
 
       - name: Draft release (not published)
         env:
@@ -78,4 +80,4 @@ jobs:
         run: |
           pre=(); [[ "$TAG" == *-* ]] && pre=(--prerelease)
           gh release create "$TAG" SCSKiller.zip SHA256SUMS-unsigned.txt release-linux/* --draft --verify-tag "${pre[@]}" \
-            --title "SCSKiller $TAG" --notes-file notes.md
+            --title "Kindling $TAG" --notes-file notes.md

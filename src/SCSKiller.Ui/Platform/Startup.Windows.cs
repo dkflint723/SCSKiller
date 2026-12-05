@@ -17,11 +17,14 @@ public partial class App
     static Task ApplyStartWithWindows(bool byUser)
     {
         if (AppStore.Moved != null) return byUser ? Task.FromException(new InvalidOperationException(AppStore.MovedRefusal)) : Task.CompletedTask;
-        if (Environment.ProcessPath is not { } exe) return Task.CompletedTask;
-        // a portable copy's start never writes the value, so its setting follows the value
-        if (!byUser && StartsAtSignIn() is { } on && on != Host.Core.Settings.StartWithWindows)
-            Host.Core.Settings = Host.Core.Settings with { StartWithWindows = on };
-        WindowsStartup.Apply(byUser, ReleaseBuild, Host.Core.Settings.StartWithWindows, exe, ReleaseBuild && Updater.Installed && !AppStore.IsPortable,
+        if (Environment.ProcessPath is not { } exe || Host.Core is not ScsKiller k) return Task.CompletedTask;
+        if (!byUser && ReleaseBuild)
+            try { WindowsStartup.MoveOwnOfficial(exe, WindowsStartup.ReadOfficialRegistry, WindowsStartup.WriteOfficialRegistry, WindowsStartup.ReadRegistry, WindowsStartup.WriteRegistry); }
+            catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }   // as Apply: a locked key stays as it is
+        // a portable copy's start never writes the value, so its setting follows the value (this build's own: settings.json is the official build's too)
+        if (!byUser && StartsAtSignIn() is { } on && on != k.StartsWithWindows)
+            k.ForkSettings = k.ForkSettings with { StartWithWindows = on };
+        WindowsStartup.Apply(byUser, ReleaseBuild, k.StartsWithWindows, exe, ReleaseBuild && Updater.Installed && !AppStore.IsPortable,
             WindowsStartup.ReadRegistry, WindowsStartup.WriteRegistry, File.Exists);
         return Task.CompletedTask;
     }

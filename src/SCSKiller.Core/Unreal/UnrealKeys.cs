@@ -73,6 +73,7 @@ public sealed class UnrealKeys(string dataDir)
     {
         using (new AppStore.PathGate(KeyFile(game))) File.Delete(KeyFile(game));
         File.Delete(ScanFile(game));
+        KeyCollection.Forget(LookupFile(game));   // a candidate refused as already stored is tried again
     }
 
     /// <summary>Keys the user supplies, one per line (hex, "0x" optional), each optionally after the GUID of the container it

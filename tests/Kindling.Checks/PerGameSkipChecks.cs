@@ -35,5 +35,22 @@ static class PerGameSkipChecks
         c.Check("library row: no note when it isn't skipped", () => ScsKiller.SkippedRebuildNote(waitsOnRebuild: true, skipped: false, queued: false) == null);
         c.Check("library row: no note once it no longer waits on a rebuild", () => ScsKiller.SkippedRebuildNote(waitsOnRebuild: false, skipped: true, queued: false) == null);
         c.Check("library row: no note once a skipped game is queued after all", () => ScsKiller.SkippedRebuildNote(waitsOnRebuild: true, skipped: true, queued: true) == null);
+
+        // the skips' file read and written under its gate: two skips one after the other both stay; null leaves it as it is
+        c.Check("skip file: a second skip keeps the first, and a change of nothing writes nothing", () =>
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "kindling-checks-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var store = new AppStore(dir);
+                store.UpdateDismissed(_ => null);
+                var none = !File.Exists(Path.Combine(dir, "dismissed.json"));
+                store.UpdateDismissed(d => ScsKiller.SkipOne(d, "a", "driver1|a-build"));
+                store.UpdateDismissed(d => ScsKiller.SkipOne(d, "b", "driver1|b-build"));
+                return none && store.LoadDismissed() is { Count: 2 } d && d["a"] == "driver1|a-build" && d["b"] == "driver1|b-build";
+            }
+            finally { Directory.Delete(dir, recursive: true); }
+        });
     }
 }

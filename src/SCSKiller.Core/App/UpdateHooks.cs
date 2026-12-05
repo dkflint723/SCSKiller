@@ -40,10 +40,18 @@ public static class UpdateHooks
                 // a zip install's driver-update task points at the zip's folder: move it here (current\ keeps its name across updates)
                 () => { if (ScheduledTask.Registered && ScheduledTask.TaskExe() is { } exe) ScheduledTask.Register(exe); }))
             .OnAfterUpdateFastCallback(v => HookSteps.Run($"Update.exe swapped in {v}", Log,
-                () => Busy.ClearApplying(DataDir)))   // the swap is done: the CLI may run again
+                () => Busy.ClearApplying(DataDir),   // the swap is done: the CLI may run again
+                // a task registered under the official build's name before this build had its own: moved to this build's
+                () => { if (ScheduledTask.Registered && ScheduledTask.TaskExe() is { } exe) ScheduledTask.Register(exe); }))
             // Kept: the data dir (recordings, settings).
             .OnBeforeUninstallFastCallback(_ => HookSteps.Uninstall(new AppStore(DataDir), Log, ScheduledTask.Unregister,
-                () => { if (Environment.ProcessPath is { } app) WindowsStartup.Set(false, app, WindowsStartup.ReadRegistry, WindowsStartup.WriteRegistry); },
+                () =>
+                {
+                    if (Environment.ProcessPath is not { } app) return;
+                    WindowsStartup.Set(false, app, WindowsStartup.ReadRegistry, WindowsStartup.WriteRegistry);
+                    // the official build's value, if this build wrote it before it had its own
+                    if (WindowsStartup.PointsAt(WindowsStartup.ReadOfficialRegistry(), app)) WindowsStartup.WriteOfficialRegistry(null);
+                },
                 () =>
                 {
                     ToastRegistration.Remove(VelopackLocator.IsCurrentSet ? VelopackLocator.Current.AppUserModelId : null, Environment.ProcessPath,

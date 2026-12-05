@@ -7,7 +7,9 @@ namespace SCSKiller.Core.App;
 /// so a copy changes it only when it points at that copy's exe, or when the user turns the setting on or off there.</summary>
 public static class WindowsStartup
 {
-    public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", ValueName = "SCSKiller", TrayArg = "--tray";
+    public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", ValueName = ForkBuild.Name, TrayArg = "--tray";
+    /// <summary>The official build's value, which this build wrote before it had its own (<see cref="MoveOwnOfficial"/>).</summary>
+    const string OfficialValueName = "SCSKiller";
 
     public static string Command(string appExe) => $"\"{appExe}\" {TrayArg}";
 
@@ -74,16 +76,32 @@ public static class WindowsStartup
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
     }
 
-    public static string? ReadRegistry()
+    /// <summary>The official build's value (<paramref name="readOfficial"/>) that starts <paramref name="appExe"/>, written by this
+    /// build before it had its own: becomes this build's value (kept if it has one) and is removed. Another copy's is never
+    /// touched. True if it moved.</summary>
+    public static bool MoveOwnOfficial(string appExe, Func<string?> readOfficial, Action<string?> writeOfficial, Func<string?> read, Action<string?> write)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-        return key?.GetValue(ValueName) switch { null => null, string s => s, var other => other.ToString() ?? "" };
+        if (!PointsAt(readOfficial(), appExe)) return false;
+        if (read() == null) write(Command(appExe));
+        writeOfficial(null);
+        return true;
     }
 
-    public static void WriteRegistry(string? value)
+    public static string? ReadRegistry() => Read(ValueName);
+    public static void WriteRegistry(string? value) => Write(ValueName, value);
+    public static string? ReadOfficialRegistry() => Read(OfficialValueName);
+    public static void WriteOfficialRegistry(string? value) => Write(OfficialValueName, value);
+
+    static string? Read(string name)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+        return key?.GetValue(name) switch { null => null, string s => s, var other => other.ToString() ?? "" };
+    }
+
+    static void Write(string name, string? value)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (value == null) key.DeleteValue(ValueName, throwOnMissingValue: false);
-        else key.SetValue(ValueName, value);
+        if (value == null) key.DeleteValue(name, throwOnMissingValue: false);
+        else key.SetValue(name, value);
     }
 }

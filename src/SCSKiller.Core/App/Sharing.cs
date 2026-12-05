@@ -151,6 +151,7 @@ public sealed class Sharing
     readonly HttpClient http;
     readonly TimeProvider clock;
     DateTimeOffset backoffUntil, reportBackoffUntil;
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> reportedNow = new();   // ReportAsync's stamps it couldn't write, this run
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> nothingSaid = new();
 
     /// <param name="enabled">ScsKiller.SharesRecordings (Settings.ShareRecordings and this unofficial build's own opt-in), read
@@ -637,7 +638,7 @@ public sealed class Sharing
     public async Task<bool> ReportAsync(string gameDir, string warm, Func<OutcomeReport?> report, CancellationToken ct = default)
     {
         var stamp = Path.Combine(gameDir, ReportedFile);
-        if (!enabled() || clock.GetUtcNow() < reportBackoffUntil) return false;
+        if (!enabled() || clock.GetUtcNow() < reportBackoffUntil || reportedNow.TryGetValue(stamp, out var sent) && sent == warm) return false;
         try { if (File.Exists(stamp) && File.ReadAllText(stamp) == warm) return false; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }   // can't tell whether it went, nor record that it does: not sent now
         // again before each send (here and before each retry): turned off while the report was read or an earlier try went
@@ -670,8 +671,9 @@ public sealed class Sharing
             using var _ = res;
             if (res.IsSuccessStatusCode || res.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge)
             {
-                Directory.CreateDirectory(gameDir);
-                File.WriteAllText(stamp, warm);
+                // the server has it: a stamp that can't be written is noted for this run, so it isn't sent again each pass
+                try { Directory.CreateDirectory(gameDir); File.WriteAllText(stamp, warm); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { reportedNow[stamp] = warm; }
                 return res.IsSuccessStatusCode;
             }
             reportBackoffUntil = clock.GetUtcNow() + (res.StatusCode is HttpStatusCode.NotFound ? TimeSpan.FromDays(1) : Delay(res));

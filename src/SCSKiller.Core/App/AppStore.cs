@@ -602,6 +602,15 @@ public sealed class AppStore(string dataDir)
     public Dictionary<string, string> LoadDismissed() => Load<Dictionary<string, string>>(Path.Combine(DataDir, "dismissed.json")) ?? [];
     public void SaveDismissed(Dictionary<string, string> dismissed) => Save(Path.Combine(DataDir, "dismissed.json"), dismissed);
 
+    /// <summary>Reads, changes and saves the skips under the file's gate, so a skip and the scan's rewrite (or the app and the
+    /// CLI) at once both stay. <paramref name="change"/> returns null to leave the file as it is.</summary>
+    public void UpdateDismissed(Func<Dictionary<string, string>, Dictionary<string, string>?> change)
+    {
+        var path = Path.Combine(DataDir, "dismissed.json");
+        using (new PathGate(path))
+            if (change(LoadDismissed()) is { } changed) Save(path, changed);
+    }
+
     /// <summary>Game id -> what the new-shaders notification last told about it, and when (<see cref="NewShaders.Due"/>).</summary>
     public Dictionary<string, string> LoadNotified() => Load<Dictionary<string, string>>(Path.Combine(DataDir, "notified.json")) ?? [];
     public void SaveNotified(Dictionary<string, string> notified) => Save(Path.Combine(DataDir, "notified.json"), notified);

@@ -46,8 +46,8 @@ SCSKiller updates.
 
 Kindling's files keep SCSKiller's names (`SCSKiller.exe`, the `scskiller` command, the recorder's `d3d12.dll` and
 `scskiller.*` files in game folders, the data folder), so it shares its data folder with an official build on the same
-PC ([ARCHITECTURE.md](ARCHITECTURE.md), Unofficial build). There are no Kindling installers: build it from source
-(below). Report Kindling's problems [here](https://github.com/dkflint723/SCSKiller/issues), never to SCSKiller.
+PC ([ARCHITECTURE.md](ARCHITECTURE.md), Unofficial build). Kindling isn't published as a download: build it from
+source (below). Report Kindling's problems [here](https://github.com/dkflint723/SCSKiller/issues), never to SCSKiller.
 
 **The rest of this README is SCSKiller's own**, by its author, describing SCSKiller. Its measurements and screenshots
 are SCSKiller's, made with official SCSKiller builds, not Kindling's.

@@ -51,8 +51,54 @@ static class SharingGateChecks
         File.ReadLines(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", app))
             .Where(l => l.Contains("new ActiveCheck(")).ToList() is [var line] && line.Contains("&& real.ForkSettings.ShareRecordings");
 
+    sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    // requests a send path made at the fake server, with sharing on or off, in a game folder holding the files it reads
+    static int Requests(bool on, Func<Sharing, string, Task> send)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kindling-checks-" + Guid.NewGuid().ToString("N"));
+        var game = Path.Combine(dir, "game");
+        Directory.CreateDirectory(game);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(game, "recording.db"), new byte[4096]);
+            File.WriteAllBytes(Path.Combine(game, "recording.foz"), new byte[4096]);
+            var server = new Counting();
+            send(new Sharing(dir, () => on, new RouteFailover(server, [new Uri("http://127.0.0.1:9/")])), game).Wait();
+            return server.Requests;
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
     public static void Run(Checker c)
     {
+        c.Check("sharing gate: asking the server what it takes goes while sharing is on", () => Requests(true, (s, _) => s.AcceptsAsync("identity")) > 0);
+        c.Check("sharing gate: not while it is off", () => Requests(false, (s, _) => s.AcceptsAsync("identity")) == 0);
+        var meta = () => new UploadMeta("steam:1@2", new string('a', 40));
+        // ShareAsync and SharePacksAsync need a real recording or pack to send at all, so only the Vulkan path is checked here
+        c.Check("sharing gate: a Vulkan recording upload goes while sharing is on", () => Requests(true, (s, g) => s.ShareVulkanAsync(g, "steam:1@2", meta)) > 0);
+        c.Check("sharing gate: no Vulkan recording upload while sharing is off", () => Requests(false, (s, g) => s.ShareVulkanAsync(g, "steam:1@2", meta)) == 0);
+        c.Check("sharing gate: a report the server took isn't sent again when its stamp can't be written", () =>
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "kindling-checks-" + Guid.NewGuid().ToString("N"));
+            var game = Path.Combine(dir, "game");
+            Directory.CreateDirectory(Path.Combine(game, Sharing.ReportedFile));   // a folder where the stamp goes: writing it fails
+            try
+            {
+                var server = new Counting();
+                var clock = new Clock();
+                var sharing = new Sharing(dir, () => true, new RouteFailover(server, [new Uri("http://127.0.0.1:9/")]), clock);
+                var sent = sharing.ReportAsync(game, "warm1", () => Report).Result;
+                clock.Now += TimeSpan.FromMinutes(10);   // past any back-off
+                sharing.ReportAsync(game, "warm1", () => Report).Wait();
+                return sent && server.Requests == 1;
+            }
+            finally { Directory.Delete(dir, recursive: true); }
+        });
         c.Check("sharing gate: the daily check needs the fork opt-in (Avalonia app)", () => DailyCheckNeedsOptIn(Path.Combine("SCSKiller.Ui", "App.axaml.cs")));
         c.Check("sharing gate: the daily check needs the fork opt-in (WinUI app)", () => DailyCheckNeedsOptIn(Path.Combine("SCSKiller.App", "App.xaml.cs")));
         c.Check("sharing gate: no fork.json is off", () => !Fork(null).ShareRecordings);

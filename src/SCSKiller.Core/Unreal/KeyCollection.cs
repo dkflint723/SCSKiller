@@ -394,7 +394,8 @@ public sealed class KeyCollection
         foreach (var raw in PageText(html).Split('\n'))
         {
             var line = Clean(raw);
-            if (line.Length < 66 || Line.Match(line) is not { Success: true } m) continue;
+            // a key line is a name of at most 120 characters, separators and the key: a longer one would only slow Line down
+            if (line.Length is < 66 or > 400 || Line.Match(line) is not { Success: true } m) continue;
             var name = m.Groups["name"].Value.Trim().TrimEnd(':', '-', '=', '–', '—').Trim();
             var e = new KeyEntry(name, m.Groups["key"].Value.ToUpperInvariant());
             if (!LongHex.IsMatch(name) && Valid(e)) list.Add(e);

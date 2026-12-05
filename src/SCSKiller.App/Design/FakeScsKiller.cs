@@ -385,6 +385,7 @@ public sealed class FakeScsKiller : IScsKiller
     public Task<Core.Unreal.KeyImport> ImportKeysAsync(string file, IProgress<string>? progress = null, CancellationToken ct = default) =>
         Task.FromResult(new Core.Unreal.KeyImport(0, 0, [], "the file has no keys in it (64 hex digits, with or without a name before them)"));
     public bool ShouldNotifyStale() => Settings.OnDriverUpdate == DriverUpdateMode.Ask && DriverStaleGames().Count > 0;
+    public IReadOnlyList<GameState> OfferedStaleGames(bool ordered = true) => DriverStaleGames(ordered);
     public void ApplyDriverUpdateMode() { }
     public Task<IReadOnlyList<GameState>> RescanAsync(CancellationToken ct, bool userRequested = false) => ScanAsync(ct);
     public void EnqueueWhenIdle(string gameId) => Enqueue(gameId);

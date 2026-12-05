@@ -368,13 +368,15 @@ public sealed partial class ScsKiller : IScsKiller
     void AdoptDismissals(GpuSnapshot s)
     {
         if (s.Id == null) return;
-        var dismissed = Store.LoadDismissed();
-        var changed = false;
         var scope = IdScope();
-        foreach (var (game, key) in dismissed.ToList())
-            if (scope(game) && key.Split('|', 2) is [var driver, var build] && driver != s.Id && CurrentDriver(s, null, driver, adopting: true))
-                (dismissed[game], changed) = ($"{s.Id}|{build}", true);
-        if (changed) Store.SaveDismissed(dismissed);
+        Store.UpdateDismissed(dismissed =>
+        {
+            var changed = false;
+            foreach (var (game, key) in dismissed.ToList())
+                if (scope(game) && key.Split('|', 2) is [var driver, var build] && driver != s.Id && CurrentDriver(s, null, driver, adopting: true))
+                    (dismissed[game], changed) = ($"{s.Id}|{build}", true);
+            return changed ? dismissed : null;
+        });
     }
 
     /// <summary>Vendor's adapter in <paramref name="all"/>: the same LUID, or after a driver reload (a new LUID) the same
@@ -538,6 +540,9 @@ public sealed partial class ScsKiller : IScsKiller
     /// <summary>Uploads may go: Settings.ShareRecordings and this unofficial build's own opt-in (<see cref="ForkSettings"/>).
     /// The app's <see cref="Sharing"/> reads it at each call.</summary>
     public bool SharesRecordings => Settings.ShareRecordings && ForkSettings.ShareRecordings;
+
+    /// <summary>Windows: whether this build starts at sign-in (<see cref="ForkSettings.StartWithWindows"/>), the shared setting until chosen here.</summary>
+    public bool StartsWithWindows => ForkSettings.StartWithWindows ?? Settings.StartWithWindows;
 
     public Settings Settings
     {
@@ -4723,8 +4728,23 @@ public sealed partial class ScsKiller : IScsKiller
     {
         // the checks open the game's containers: off the caller's thread
         if (await Task.Run(() => KeyCheck(g, replace), ct) is not { } check) return new(KeyLookupOutcome.NoWorkingKey, $"{g.Name} isn't an Unreal game {ForkBuild.Name} can read.");
-        using (check) return await Task.Run(() => KeyList.LookUpAsync(KeyCollection.DefaultUrl, check.Names, check.TrySet, userRequested, LookupMemo(g), Log, ct, savedPage, online, stage), ct);
+        var before = KeyWritten(g);
+        using (check) return Settled(g, before, await Task.Run(() => KeyList.LookUpAsync(KeyCollection.DefaultUrl, check.Names, check.TrySet, userRequested, LookupMemo(g), Log, ct, savedPage, online, stage), ct));
     }
+
+    DateTime KeyWritten(Game g) => File.GetLastWriteTimeUtc(Path.Combine(Store.GameDir(g.Id), "aes.key"));   // 1601 when there is none
+
+    /// <summary>A lookup that found no key while another (the app's, the CLI's) stored one: its candidates were refused here
+    /// as already stored, so the game is unlocked, and its memo of them is dropped.</summary>
+    KeyLookup Settled(Game g, DateTime before, KeyLookup r)
+    {
+        if (r.Outcome != KeyLookupOutcome.NoWorkingKey || KeyWritten(g) == before) return r;
+        KeyCollection.Forget(LookupMemo(g).File);
+        return r with { Outcome = KeyLookupOutcome.Unlocked, Message = $"A key for {g.Name} was stored meanwhile." };
+    }
+
+    /// <summary>A game the key lookups and imports try: its shader files are encrypted, or some of its files need a key.</summary>
+    static bool NeedsKey(EngineInfo e) => e.Encrypted || e.KeyMissing;
 
     // for an encrypted game; reads files: off the caller's thread
     (string File, string Stamp) LookupMemo(Game g)
@@ -4752,14 +4772,14 @@ public sealed partial class ScsKiller : IScsKiller
         var (keys, problem) = await Task.Run(() => KeyList.ImportFile(file), ct);
         if (keys is not { } k) return new(0, 0, [], problem);
         var unreal = Games.Where(s => s.Engine?.Family == "Unreal").OrderBy(s => s.Game.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-        var locked = unreal.Count(s => s.Engine!.Encrypted);
+        var locked = unreal.Count(s => NeedsKey(s.Engine!));
         // the file's keys and those imported before, as the scans' pass tries them; it then skips them for the same exe
         var (named, unnamed) = await Task.Run(() => KeyList.WithImported(k), ct);
         var results = new List<KeyImportGame>();
         foreach (var s in unreal)
         {
             var g = s.Game;
-            if (!s.Engine!.Encrypted)
+            if (!NeedsKey(s.Engine!))
             {
                 results.Add(new(g.Id, g.Name, KeyImportOutcome.Skipped, File.Exists(Path.Combine(Store.GameDir(g.Id), "aes.key"))
                     ? "Skipped: it already has a working key." : "Skipped: its files aren't encrypted."));
@@ -4773,7 +4793,8 @@ public sealed partial class ScsKiller : IScsKiller
                 r = await Task.Run(() =>
                 {
                     if (KeyCheck(g, false) is not { } check) return null;
-                    using (check) return KeyCollection.TryImported(named, unnamed, check.Names, check.TrySet, Log, ct, LookupMemo(g));
+                    var before = KeyWritten(g);
+                    using (check) return Settled(g, before, KeyCollection.TryImported(named, unnamed, check.Names, check.TrySet, Log, ct, LookupMemo(g)));
                 }, ct);
             }
             catch (Exception e) when (e is not OperationCanceledException) { r = new(KeyLookupOutcome.NoWorkingKey, $"Trying the keys failed: {e.Message}"); }
@@ -4795,7 +4816,7 @@ public sealed partial class ScsKiller : IScsKiller
     /// <paramref name="savedPage"/>: a page the user just loaded, read instead of the list; it needs no setting, nothing goes online.</summary>
     void StartKeyLookups(IEnumerable<GameState> states, string? savedPage = null)
     {
-        var games = states.Where(s => s.Engine is { Family: "Unreal", Encrypted: true }).Select(s => s.Game).ToList();
+        var games = states.Where(s => s.Engine is { Family: "Unreal" } e && NeedsKey(e)).Select(s => s.Game).ToList();
         if (games.Count == 0) return;
         lock (_scanLock) KeyLookupPass = KeyLookupPass.ContinueWith(_ => LookUpKeys(games, savedPage), TaskScheduler.Default).Unwrap();
     }
@@ -4817,13 +4838,13 @@ public sealed partial class ScsKiller : IScsKiller
             catch (Exception e) { Log?.Report($"{g.Name}: looking up the AES key failed: {e.Message}"); }
     }
 
-    public void DismissStale() => Store.SaveDismissed(StaleGames().ToDictionary(s => s.Game.Id, StaleKey));
+    public void DismissStale() => Store.UpdateDismissed(_ => StaleGames().ToDictionary(s => s.Game.Id, StaleKey));
 
     public void DismissStale(string gameId)
     {
         GameState? s;
         lock (_lock) s = _games.FirstOrDefault(g => g.Game.Id == gameId);
-        if (s != null) Store.SaveDismissed(SkipOne(Store.LoadDismissed(), gameId, StaleKey(s)));
+        if (s != null) Store.UpdateDismissed(d => SkipOne(d, gameId, StaleKey(s)));
     }
 
     public IReadOnlySet<string> SkippedStaleGames()
@@ -4852,11 +4873,15 @@ public sealed partial class ScsKiller : IScsKiller
 
     /// <summary>The driver-update notification decision: Ask mode and a driver-stale game that wasn't skipped (DismissStale)
     /// for this driver and game build. StaleGames() keeps listing skipped games for the UI.</summary>
-    public bool ShouldNotifyStale()
+    public bool ShouldNotifyStale() => Settings.OnDriverUpdate == DriverUpdateMode.Ask && OfferedStaleGames(ordered: false).Count > 0;
+
+    /// <summary>The driver-stale games the notification offers and its buttons queue: <see cref="DriverStaleGames"/> but those
+    /// skipped (<see cref="Skipped"/>) for this driver and game build.</summary>
+    public IReadOnlyList<GameState> OfferedStaleGames(bool ordered = true)
     {
-        if (Settings.OnDriverUpdate != DriverUpdateMode.Ask) return false;
         var skipped = Store.LoadDismissed();
-        return DriverStaleGames().Any(s => !Skipped(skipped, s.Game.Id, StaleKey(s)));
+        var offered = DriverStaleGames(ordered: false).Where(s => !Skipped(skipped, s.Game.Id, StaleKey(s))).ToList();
+        return ordered ? RecentFirst(offered, Store.LoadGame) : offered;
     }
 
     /// <summary>Registers the logon/idle re-warm task (it runs the published CLI) for Ask and WhenIdle, removes it for Off;
@@ -6301,6 +6326,8 @@ public sealed partial class ScsKiller : IScsKiller
             try
             {
                 var rec = Store.LoadGame(g.Id);
+                // nothing to upload (no Vulkan recording, no index; the outcome report needs the index's hash too): no probe for ReShade below
+                if (rec.IndexContentHash is not { Length: 40 } && !(VulkanLayer.AppId(g) != null && g.Version != null && File.Exists(FozPath(g.Id)))) continue;
                 // every upload of the game below (Vulkan, D3D, the outcome report): only what an official build could have made
                 if (ForkUploadBlock(g, rec) is { } forkWhy) { ForkSkipped(g.Name, forkWhy); continue; }
                 // a Vulkan recording has no content hash: its entry is the Steam build's, which the recorder needs anyway
@@ -16408,8 +16435,8 @@ public sealed partial class ScsKiller : IScsKiller
             {
                 bool driverStale;
                 lock (_lock) driverStale = _driverStale.GetValueOrDefault(s.Game.Id);
-                // a game skipped for this driver won't be rebuilt: no notice promising it
-                if (WaitsOnRebuild(s, driverStale) && !Skipped(Store.LoadDismissed(), s.Game.Id, StaleKey(s))) Notice?.Invoke(s.Game.Id, RebuildNotice(s.Game.Name), RebuildKind);
+                // a game skipped for this driver, or any game with driver updates Off, won't be rebuilt: no notice promising it
+                if (Settings.OnDriverUpdate != DriverUpdateMode.Off && WaitsOnRebuild(s, driverStale) && !Skipped(Store.LoadDismissed(), s.Game.Id, StaleKey(s))) Notice?.Invoke(s.Game.Id, RebuildNotice(s.Game.Name), RebuildKind);
             }
         foreach (var id in now) if (_runs.TryGetValue(id, out var w)) _runs[id] = w with { To = at };
         if (_lastPoll == null)

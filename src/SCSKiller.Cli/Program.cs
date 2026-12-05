@@ -807,8 +807,7 @@ async Task<int> Key()
     {
         var (page, tooLarge) = Opt("--page") is { } file ? KeyCollection.ReadSavedPage(file) : (null, null);
         if (tooLarge != null) return Fail(tooLarge);
-        var r = await k.LookUpKeyAsync(g.Game.Id, page);
-        await k.KeyLookupPass;   // a saved page's: the other encrypted games, before the process exits
+        var r = await k.LookUpKeyAsync(g.Game.Id, page);   // only this game is read here: a saved page doesn't reach the others
         if (r.Outcome != KeyLookupOutcome.Unlocked) return Fail(r.Message);
         await k.RescanAsync(CancellationToken.None);
         Console.WriteLine($"{r.Message} {g.Game.Name}: {k.Games.First(s => s.Game.Id == g.Game.Id).StatusReason}");

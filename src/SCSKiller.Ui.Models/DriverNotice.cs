@@ -13,7 +13,7 @@ public sealed class DriverNotice(Action<IReadOnlyList<GameState>> show)
     public bool Show(IScsKiller core)
     {
         if (!Host.Platform.DriverUpdateModes || !core.ShouldNotifyStale()) return false;
-        var stale = core.DriverStaleGames();
+        var stale = core.OfferedStaleGames();   // a game skipped for this driver isn't offered again
         var about = $"{(core as ScsKiller)?.DriverId}|{string.Join('|', stale.Select(g => g.Game.Id).Order())}";
         if (about != told) show(stale);
         told = about;

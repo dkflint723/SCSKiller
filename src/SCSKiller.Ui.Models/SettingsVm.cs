@@ -236,13 +236,23 @@ public sealed class SettingsVm : Bindable
     /// <summary>The entry as read back where it can be (<see cref="Host.StartsAtSignIn"/>), else the setting.</summary>
     public bool? StartWithWindows
     {
-        get => Host.StartsAtSignIn() ?? S.StartWithWindows;
+        get => Host.StartsAtSignIn() ?? OwnStart;
         set
         {
             if (value is not { } v || v == StartWithWindows) return;
-            var was = S.StartWithWindows;
-            S = S with { StartWithWindows = v };   // no Refresh before it applies: the read-back would undo the click
+            var was = OwnStart;
+            OwnStart = v;   // no Refresh before it applies: the read-back would undo the click
             _ = ApplyStartAsync(was);
+        }
+    }
+    // Windows: this build's own (fork.json), since an official build reads settings.json's and would drop its own sign-in entry
+    bool OwnStart
+    {
+        get => OperatingSystem.IsWindows() && Host.Core is ScsKiller k ? k.StartsWithWindows : S.StartWithWindows;
+        set
+        {
+            if (OperatingSystem.IsWindows() && Host.Core is ScsKiller k) k.ForkSettings = k.ForkSettings with { StartWithWindows = value };
+            else S = S with { StartWithWindows = value };
         }
     }
     async Task ApplyStartAsync(bool was)
@@ -250,7 +260,7 @@ public sealed class SettingsVm : Bindable
         try { await Host.StartWithWindowsChanged(); }
         catch (InvalidOperationException e) when (e.Message == AppStore.MovedRefusal)
         {
-            S = S with { StartWithWindows = was };
+            OwnStart = was;
             StartMessage = e.Message;
             Changed();
         }

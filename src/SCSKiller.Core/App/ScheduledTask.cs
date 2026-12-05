@@ -8,13 +8,15 @@ namespace SCSKiller.Core.App;
 /// <c>scskiller rewarm-stale --if-driver-changed</c> as the current user (no elevation).</summary>
 public static class ScheduledTask
 {
-    public const string Name = @"SCSKiller\RewarmStale";
+    public const string Name = ForkBuild.Name + @"\RewarmStale";
+    /// <summary>The official build's task, which this build registered under before it had its own: dropped once it runs this copy's CLI.</summary>
+    const string OfficialName = @"SCSKiller\RewarmStale";
 
     public static string Xml(string cliExe, string user)
     {
         XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
         var doc = new XDocument(new XDeclaration("1.0", "UTF-16", null), new XElement(ns + "Task", new XAttribute("version", "1.2"),
-            new XElement(ns + "RegistrationInfo", new XElement(ns + "Description", "SCSKiller: re-warm game shader caches after a GPU driver update")),
+            new XElement(ns + "RegistrationInfo", new XElement(ns + "Description", $"{ForkBuild.Name}: re-warm game shader caches after a GPU driver update")),
             new XElement(ns + "Triggers",
                 new XElement(ns + "LogonTrigger", new XElement(ns + "Enabled", "true"), new XElement(ns + "UserId", user), new XElement(ns + "Delay", "PT2M")),
                 new XElement(ns + "IdleTrigger", new XElement(ns + "Enabled", "true"))),
@@ -39,23 +41,50 @@ public static class ScheduledTask
         File.WriteAllText(file, Xml(cliExe, $"{Environment.UserDomainName}\\{Environment.UserName}"), Encoding.Unicode);
         try { Schtasks(true, "/Create", "/TN", Name, "/XML", file, "/F"); }
         finally { File.Delete(file); }
+        DropOwnOfficial(throwOnError: false);   // its own task already stands
     }
 
-    public static bool Registered => Schtasks(false, "/Query", "/TN", Name);
+    /// <summary>This build's task, or the official build's name still running this copy's CLI (registered before the rename).</summary>
+    public static bool Registered => Schtasks(false, "/Query", "/TN", Name) || OfficialRunsThis();
 
     public static void Unregister()
     {
-        if (Registered) Schtasks(true, "/Delete", "/TN", Name, "/F");
+        if (Schtasks(false, "/Query", "/TN", Name)) Schtasks(true, "/Delete", "/TN", Name, "/F");
+        DropOwnOfficial(throwOnError: true);
     }
 
-    static bool Schtasks(bool throwOnError, params string[] args)
+    // the official build's task is left alone unless it runs this copy's CLI
+    static void DropOwnOfficial(bool throwOnError)
+    {
+        if (OfficialRunsThis()) Schtasks(throwOnError, "/Delete", "/TN", OfficialName, "/F");
+    }
+
+    static bool OfficialRunsThis() => TaskExe() is { } mine && IsOwn(Schtasks(false, out var xml, "/Query", "/TN", OfficialName, "/XML") ? xml : null, mine);
+
+    /// <summary>Whether a task's XML (schtasks /Query /XML; null = no such task) runs <paramref name="exe"/>, by full path, case ignored.</summary>
+    internal static bool IsOwn(string? xml, string exe)
+    {
+        if (string.IsNullOrWhiteSpace(xml)) return false;
+        try
+        {
+            var command = XDocument.Parse(xml).Descendants().FirstOrDefault(e => e.Name.LocalName == "Command")?.Value.Trim().Trim('"');
+            return command is { Length: > 0 } && Path.IsPathFullyQualified(command)
+                && string.Equals(Path.GetFullPath(command), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (System.Xml.XmlException) { return false; }
+    }
+
+    static bool Schtasks(bool throwOnError, params string[] args) => Schtasks(throwOnError, out _, args);
+
+    static bool Schtasks(bool throwOnError, out string output, params string[] args)
     {
         var psi = new ProcessStartInfo("schtasks.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
-        _ = p.StandardOutput.ReadToEndAsync();
+        var stdout = p.StandardOutput.ReadToEndAsync();
         var err = p.StandardError.ReadToEnd();
         p.WaitForExit();
+        output = stdout.Result;
         if (p.ExitCode != 0 && throwOnError) throw new InvalidOperationException($"schtasks failed ({p.ExitCode}): {err.Trim()}");
         return p.ExitCode == 0;
     }
