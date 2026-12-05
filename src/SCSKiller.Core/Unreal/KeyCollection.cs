@@ -30,7 +30,7 @@ public sealed record KeyImport(int Named, int Unnamed, IReadOnlyList<KeyImportGa
 }
 
 /// <summary>The community's list of Unreal pak keys: the first post of a forum topic (<see cref="DefaultUrl"/>), fetched over
-/// HTTPS on the user's request or, with Settings.LookUpKeysOnline, after a scan finds an encrypted game without a key. A
+/// HTTPS on the user's request or, with ForkSettings.LookUpKeysOnline, after a scan finds an encrypted game without a key. A
 /// plain GET of the page: nothing about the user or their games is sent; names are matched here. The page is untrusted:
 /// only "name 0x&lt;64 hex&gt;" lines are taken from it, and each key is used only if it opens the game's files
 /// (<see cref="UnrealKeys.Set"/>). The parsed list is kept in keys\collection.json with when it was fetched: refetched at

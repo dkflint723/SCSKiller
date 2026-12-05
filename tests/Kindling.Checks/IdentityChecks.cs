@@ -42,7 +42,7 @@ static class IdentityChecks
         c.Check("identity: no official sign-in value: nothing changes", () => Move(null, null) is (false, null, null));
 
         c.Check("identity: the sign-in file is this build's own", () => ForkBuild.AuthFile == "auth-fork.dat");
-        c.Check("identity: this build's start at sign-in follows the shared setting until chosen here", () =>
+        c.Check("identity: this build's start at sign-in is unset until chosen here or adopted from its own Run value", () =>
             new ForkSettings().StartWithWindows == null && new ForkSettings(StartWithWindows: false) is { StartWithWindows: false });
     }
 }

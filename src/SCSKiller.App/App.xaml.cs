@@ -612,10 +612,12 @@ public partial class App : Application
     {
 #if !DEBUG
         if (Core is not ScsKiller k || Environment.ProcessPath is not { } exe) return;
-        var on = k.StartsWithWindows;
         try
         {
             if (!byUser) WindowsStartup.MoveOwnOfficial(exe, WindowsStartup.ReadOfficialRegistry, WindowsStartup.WriteOfficialRegistry, WindowsStartup.ReadRegistry, WindowsStartup.WriteRegistry);
+            if (!byUser && k.ForkSettings.StartWithWindows == null)   // not chosen here yet: this build's own Run value (an earlier build's choice) decides
+                k.ForkSettings = k.ForkSettings with { StartWithWindows = WindowsStartup.PointsAt(WindowsStartup.ReadRegistry(), exe) };
+            var on = k.StartsWithWindows;
             if (byUser) WindowsStartup.Set(on, exe, WindowsStartup.ReadRegistry, WindowsStartup.WriteRegistry);
             else WindowsStartup.Reconcile(on, exe, Updater.Installed && !AppStore.IsPortable, WindowsStartup.ReadRegistry, WindowsStartup.WriteRegistry, File.Exists);
         }

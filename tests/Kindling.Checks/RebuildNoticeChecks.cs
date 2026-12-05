@@ -17,6 +17,6 @@ static class RebuildNoticeChecks
         c.Check("rebuild notice: a compiled game doesn't, whatever its driver mark says", () => !ScsKiller.WaitsOnRebuild(Game(GameStatus.Warmed), driverStale: true));
         c.Check("rebuild notice: a game listed as not stuttering doesn't", () => !ScsKiller.WaitsOnRebuild(Game(GameStatus.Stale, "no shader stutter"), driverStale: true));
         c.Check("rebuild notice: its text", () => ScsKiller.RebuildNotice("Halo") ==
-            ("Halo started before its rebuild.", "The driver update cleared its compiled shaders, so it may stutter until Kindling rebuilds it."));
+            ("Halo started before its rebuild.", "The driver update cleared its compiled shaders, so it may stutter until it's rebuilt."));
     }
 }

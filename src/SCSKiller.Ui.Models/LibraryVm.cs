@@ -218,7 +218,7 @@ public sealed class LibraryVm : Bindable
     LibraryShow show;
     public static readonly string[] ShowLabels = ["All games", "Not supported", "Ready to compile", "Compiled", $"Compiled by {ForkBuild.Name}", "Needs rebuilding"];
     public int ShowIndex { get => (int)show; set { if (value >= 0 && (LibraryShow)value != show) { show = (LibraryShow)value; ApplyFilter(); Changed(); } } }
-    int shown, unsupportedHidden;   // unsupportedHidden: matching the search and the view, left out by Settings.HideUnsupported
+    int shown, unsupportedHidden;   // unsupportedHidden: matching the search and the view, left out by ForkSettings.HideUnsupported
     public bool Filtering => filter.Length > 0 || show != LibraryShow.All;
     public bool Searching => filter.Length > 0;
     public bool HasShownText => Filtering || unsupportedHidden > 0;
@@ -235,10 +235,10 @@ public sealed class LibraryVm : Bindable
     public string AllHiddenText => Searching ? $"No supported games match “{filter}”"
         : show != LibraryShow.All ? "No supported games with this status" : "No supported games to show";
     public string AllHiddenNote => $"{unsupportedHidden} unsupported game{(unsupportedHidden == 1 ? " isn't" : "s aren't")} shown, because Settings > \"Hide unsupported games in the Library\" is on. Showing them turns that option off; each one says why it can't be compiled and what would fix it.";
-    /// <summary>The empty list's "Show unsupported games": turns <see cref="Settings.HideUnsupported"/> off, as Settings does.</summary>
+    /// <summary>The empty list's "Show unsupported games": turns <see cref="ForkSettings.HideUnsupported"/> off, as Settings does.</summary>
     public void ShowUnsupported()
     {
-        Host.Core.Settings = Host.Core.Settings with { HideUnsupported = false };
+        if (Host.Core is ScsKiller k) k.ForkSettings = k.ForkSettings with { HideUnsupported = false };
         ApplyFilter();
         Changed();
     }
@@ -427,7 +427,7 @@ public sealed class LibraryVm : Bindable
     void ApplyFilter()
     {
         var matching = Games.Where(r => (filter.Length == 0 || r.Matches(filter)) && Library.Shows(r.State, show)).ToList();
-        var hideUnsupported = Host.Core.Settings.HideUnsupported;
+        var hideUnsupported = (Host.Core as ScsKiller)?.ForkSettings.HideUnsupported ?? false;
         var visible = matching.Where(r => !Library.Hides(r.State, show, hideUnsupported)).ToList();
         unsupportedHidden = matching.Count - visible.Count;
         // known-stutter games go on top (StutterList.Recommended), out of their store's section, compiled or not

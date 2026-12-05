@@ -149,5 +149,11 @@ public readonly record struct ForkContent(bool ChainedNow = false, ReShadeInstal
 /// <summary>fork.json: this build's own settings, which no official build reads or rewrites.</summary>
 /// <param name="ShareRecordings">uploads from this unofficial build, besides Settings.ShareRecordings: off until the user ticks it</param>
 /// <param name="StartWithWindows">Windows: this build's own sign-in entry (WindowsStartup), never settings.json's, which an official
-/// build reads; null until the user chooses it here, then Settings.StartWithWindows stands in</param>
-public sealed record ForkSettings(bool ShareRecordings = false, bool? StartWithWindows = null);
+/// build reads; null until the user chooses it here or a start adopts this build's own Run value (off meanwhile)</param>
+/// <param name="HideUnsupported">the Library leaves out Not supported games (App.Library.Hides); they're still scanned</param>
+/// <param name="LookUpKeysOnline">a scan that finds an encrypted Unreal game without a key looks it up in the community's key
+/// list (Unreal.KeyCollection)</param>
+/// <param name="SettingsMoved">the two above were carried over once from settings.json, where earlier builds kept them (ScsKiller.CarriedOver)</param>
+/// <remarks>This build's own settings live here, not in settings.json: an official build saving its settings drops the keys it doesn't know.</remarks>
+public sealed record ForkSettings(bool ShareRecordings = false, bool? StartWithWindows = null, bool HideUnsupported = false, bool LookUpKeysOnline = false,
+    bool SettingsMoved = false);

@@ -522,27 +522,47 @@ public sealed partial class ScsKiller : IScsKiller
     /// <summary>The monotonic clock <see cref="GameClosedFor"/> is counted on. Replaceable for tests.</summary>
     internal Func<long> Timestamp { get; set; } = Stopwatch.GetTimestamp;
 
-    /// <summary>fork.json: this unofficial build's own opt-in to sharing, kept out of settings.json (which official builds
-    /// share and rewrite); off until the user ticks it. Turned on, a sharing pass starts as for the setting.</summary>
+    /// <summary>fork.json: this unofficial build's own settings, kept out of settings.json (which official builds share and
+    /// rewrite). Sharing turned on starts a sharing pass as for the setting; key lookups turned on start the lookups.</summary>
     public ForkSettings ForkSettings
     {
-        get => _fork ??= Store.LoadFork();
+        get
+        {
+            if (_fork != null) return _fork;
+            var f = Store.LoadFork();
+            if (f.SettingsMoved) return _fork = f;
+            f = CarriedOver(f, Settings.Unknown);
+            try { Store.SaveFork(f); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // carried over again at the next start
+            return _fork = f;
+        }
         set
         {
             var shareOn = value.ShareRecordings && !ForkSettings.ShareRecordings;
+            var keysOn = value.LookUpKeysOnline && !ForkSettings.LookUpKeysOnline;
             Store.SaveFork(value);
             _fork = value;
             if (shareOn) StartSharing();
+            if (keysOn) StartKeyLookups(Games);
         }
     }
     ForkSettings? _fork;
+
+    /// <summary>Earlier Kindling builds kept HideUnsupported and LookUpKeysOnline in settings.json, where this build reads them
+    /// as unknown keys (<paramref name="old"/>): carried into fork.json once (<see cref="ForkSettings.SettingsMoved"/>).</summary>
+    internal static ForkSettings CarriedOver(ForkSettings f, IReadOnlyDictionary<string, System.Text.Json.JsonElement>? old)
+    {
+        bool On(string key) => old != null && old.TryGetValue(key, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.True;
+        return f with { HideUnsupported = f.HideUnsupported || On("HideUnsupported"), LookUpKeysOnline = f.LookUpKeysOnline || On("LookUpKeysOnline"), SettingsMoved = true };
+    }
 
     /// <summary>Uploads may go: Settings.ShareRecordings and this unofficial build's own opt-in (<see cref="ForkSettings"/>).
     /// The app's <see cref="Sharing"/> reads it at each call.</summary>
     public bool SharesRecordings => Settings.ShareRecordings && ForkSettings.ShareRecordings;
 
-    /// <summary>Windows: whether this build starts at sign-in (<see cref="ForkSettings.StartWithWindows"/>), the shared setting until chosen here.</summary>
-    public bool StartsWithWindows => ForkSettings.StartWithWindows ?? Settings.StartWithWindows;
+    /// <summary>Windows: whether this build starts at sign-in (<see cref="ForkSettings.StartWithWindows"/>), off until chosen
+    /// here or adopted from its own Run value at a start: never the official build's setting in settings.json.</summary>
+    public bool StartsWithWindows => ForkSettings.StartWithWindows ?? false;
 
     public Settings Settings
     {
@@ -557,7 +577,6 @@ public sealed partial class ScsKiller : IScsKiller
             var communityOn = value.UseCommunityDb && !Settings.UseCommunityDb;
             var shareOn = value.ShareRecordings && !Settings.ShareRecordings;
             var checkOn = ActiveCheck.Allowed(value) && !ActiveCheck.Allowed(Settings);   // chosen after this start's scan
-            var keysOn = value.LookUpKeysOnline && !Settings.LookUpKeysOnline;
             var limitChanged = value.RecordingLimitMB != Settings.RecordingLimitMB;
             var welcomed = AwaitsWelcome && value.WelcomeSeen;   // a box left ticked changes no setting
             var recordersChanged = welcomed || value.RecordAllGames != Settings.RecordAllGames || limitChanged || value.Traversal != Settings.Traversal;   // traversal: the inis' keys
@@ -600,7 +619,6 @@ public sealed partial class ScsKiller : IScsKiller
             if (gpuChanged) Task.Run(RedetectGpu);   // the restart note
             if (communityOn) StartCommunitySync();
             if (shareOn) StartSharing();
-            if (keysOn) StartKeyLookups(Games);
             if (checkOn && ActiveCheck is { } active) ActiveCheckSent = Task.Run(() => active.SendAsync());
             if (recordersChanged && ManageRecorders)
                 Task.Run(() =>
@@ -4272,7 +4290,7 @@ public sealed partial class ScsKiller : IScsKiller
 
     /// <summary>A game waiting on its driver-update rebuild (<see cref="WaitsOnRebuild"/>) started.</summary>
     public static (string Title, string Text) RebuildNotice(string name) =>
-        ($"{name} started before its rebuild.", $"The driver update cleared its compiled shaders, so it may stutter until {ForkBuild.Name} rebuilds it.");
+        ($"{name} started before its rebuild.", $"The driver update cleared its compiled shaders, so it may stutter until it's rebuilt.");
 
     /// <summary><paramref name="games"/> with the most recently run first (<see cref="LastRun"/>), then those never run, in
     /// their given order: the game played next is the likeliest to be played again soon.</summary>
@@ -4738,7 +4756,7 @@ public sealed partial class ScsKiller : IScsKiller
     /// as already stored, so the game is unlocked, and its memo of them is dropped.</summary>
     KeyLookup Settled(Game g, DateTime before, KeyLookup r)
     {
-        if (r.Outcome != KeyLookupOutcome.NoWorkingKey || KeyWritten(g) == before) return r;
+        if (r.Outcome != KeyLookupOutcome.NoWorkingKey || KeyWritten(g) == before || !File.Exists(Path.Combine(Store.GameDir(g.Id), "aes.key"))) return r;   // removed meanwhile: no key
         KeyCollection.Forget(LookupMemo(g).File);
         return r with { Outcome = KeyLookupOutcome.Unlocked, Message = $"A key for {g.Name} was stored meanwhile." };
     }
@@ -4810,7 +4828,7 @@ public sealed partial class ScsKiller : IScsKiller
     }
 
     /// <summary>A background pass after a scan over its encrypted Unreal games: each tries the user's imported keys (always:
-    /// nothing leaves the PC), then, with Settings.LookUpKeysOnline and none of them working, the list, fetched at most daily.
+    /// nothing leaves the PC), then, with ForkSettings.LookUpKeysOnline and none of them working, the list, fetched at most daily.
     /// Once per exe build and candidates (aes.lookup), so a new import retries; a key found re-evaluates the game. Only the
     /// game's files are read (no exe scan, no process). Never blocks the scan.
     /// <paramref name="savedPage"/>: a page the user just loaded, read instead of the list; it needs no setting, nothing goes online.</summary>
@@ -4827,7 +4845,7 @@ public sealed partial class ScsKiller : IScsKiller
         foreach (var g in games)
             try
             {
-                var online = savedPage != null || fetched && Settings.LookUpKeysOnline;   // read per game: turned off meanwhile
+                var online = savedPage != null || fetched && ForkSettings.LookUpKeysOnline;   // read per game: turned off meanwhile
                 if (!online && KeyList.Imported().Count == 0 && KeyList.ImportedUnnamed().Count == 0) return;
                 var r = await LookUpKey(g, savedPage, false, online, CancellationToken.None);
                 if (r.Outcome == KeyLookupOutcome.AlreadyTried) continue;
@@ -4838,7 +4856,11 @@ public sealed partial class ScsKiller : IScsKiller
             catch (Exception e) { Log?.Report($"{g.Name}: looking up the AES key failed: {e.Message}"); }
     }
 
-    public void DismissStale() => Store.UpdateDismissed(_ => StaleGames().ToDictionary(s => s.Game.Id, StaleKey));
+    public void DismissStale() => Store.UpdateDismissed(d =>
+    {
+        foreach (var s in StaleGames()) d[s.Game.Id] = StaleKey(s);   // added to: a game skipped on its own and not listed now keeps its skip
+        return d;
+    });
 
     public void DismissStale(string gameId)
     {

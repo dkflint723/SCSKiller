@@ -104,6 +104,15 @@ static class SharingGateChecks
         c.Check("sharing gate: no fork.json is off", () => !Fork(null).ShareRecordings);
         c.Check("sharing gate: a damaged fork.json is off", () => !Fork("{ not json").ShareRecordings);
         c.Check("sharing gate: a ticked fork.json is on", () => Fork("""{"ShareRecordings":true}""").ShareRecordings);
+        // an official build saving settings.json drops keys it doesn't know: this build's own settings live in fork.json
+        c.Check("fork settings: hide unsupported and key lookups are read from fork.json, not settings.json", () =>
+            Fork("""{"HideUnsupported":true,"LookUpKeysOnline":true}""") is { HideUnsupported: true, LookUpKeysOnline: true }
+            && Fork(null) is { HideUnsupported: false, LookUpKeysOnline: false }
+            && typeof(SCSKiller.Core.Settings).GetProperty("HideUnsupported") == null && typeof(SCSKiller.Core.Settings).GetProperty("LookUpKeysOnline") == null);
+        var old = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, System.Text.Json.JsonElement>>("""{"HideUnsupported":true,"LookUpKeysOnline":false,"Other":1}""");
+        c.Check("fork settings: an earlier build's values in settings.json are carried over once", () =>
+            ScsKiller.CarriedOver(new(), old) is { HideUnsupported: true, LookUpKeysOnline: false, SettingsMoved: true }
+            && ScsKiller.CarriedOver(new(), null) is { HideUnsupported: false, LookUpKeysOnline: false, SettingsMoved: true });
         c.Check("sharing gate: a launch report goes while sharing is on", () => Sent(() => true) > 0);
         c.Check("sharing gate: no launch report while sharing is off", () => Sent(() => false) == 0);
         var on = true;

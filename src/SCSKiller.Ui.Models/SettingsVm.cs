@@ -309,8 +309,17 @@ public sealed class SettingsVm : Bindable
     public bool ShowsCloseQuits => Host.Platform.Tray;
     public bool? CloseQuits { get => S.CloseQuits; set { if (value is { } v && v != S.CloseQuits) Save(S with { CloseQuits = v }); } }
     public bool? CompactUi { get => S.CompactUi; set { if (value is { } v && v != S.CompactUi) Save(S with { CompactUi = v }); } }
-    public bool? HideUnsupported { get => S.HideUnsupported; set { if (value is { } v && v != S.HideUnsupported) Save(S with { HideUnsupported = v }); } }
-    public bool? LookUpKeysOnline { get => S.LookUpKeysOnline; set { if (value is { } v && v != S.LookUpKeysOnline) Save(S with { LookUpKeysOnline = v }); } }
+    // fork.json's, as ForkShareRecordings
+    public bool? HideUnsupported
+    {
+        get => (Host.Core as ScsKiller)?.ForkSettings.HideUnsupported ?? false;
+        set { if (value is { } v && Host.Core is ScsKiller k && v != k.ForkSettings.HideUnsupported) { k.ForkSettings = k.ForkSettings with { HideUnsupported = v }; Changed(); } }
+    }
+    public bool? LookUpKeysOnline
+    {
+        get => (Host.Core as ScsKiller)?.ForkSettings.LookUpKeysOnline ?? false;
+        set { if (value is { } v && Host.Core is ScsKiller k && v != k.ForkSettings.LookUpKeysOnline) { k.ForkSettings = k.ForkSettings with { LookUpKeysOnline = v }; Changed(); } }
+    }
 
     /// <summary>Import keys…'s line once a key file was tried: how many keys it gave and how many encrypted games they unlocked,
     /// or why it gave nothing.</summary>

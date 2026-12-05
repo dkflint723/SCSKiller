@@ -248,7 +248,7 @@ void Only(params string[] known)
 async Task<int> Scan(bool rescan)
 {
     var k = await Open(rescan, keyLookups: true);
-    await k.KeyLookupPass;   // the encrypted games' key lookups (imported keys; the list with LookUpKeysOnline)
+    await k.KeyLookupPass;   // the encrypted games' key lookups (imported keys; the list with ForkSettings.LookUpKeysOnline)
     Console.WriteLine($"GPU: {k.Vendor.Gpu.Name}, driver {k.Vendor.Gpu.DriverVersion} ({k.Vendor.Caps.Profile})");
     if (GpuBackends.DriverNote(k.Vendor) is { } note) Console.WriteLine(note);
     foreach (var s in k.Games) Row(s);

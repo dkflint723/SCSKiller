@@ -21,6 +21,9 @@ public partial class App
         if (!byUser && ReleaseBuild)
             try { WindowsStartup.MoveOwnOfficial(exe, WindowsStartup.ReadOfficialRegistry, WindowsStartup.WriteOfficialRegistry, WindowsStartup.ReadRegistry, WindowsStartup.WriteRegistry); }
             catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }   // as Apply: a locked key stays as it is
+        if (!byUser && ReleaseBuild && k.ForkSettings.StartWithWindows == null)   // not chosen here yet: this build's own Run value (an earlier build's choice) decides
+            try { k.ForkSettings = k.ForkSettings with { StartWithWindows = WindowsStartup.PointsAt(WindowsStartup.ReadRegistry(), exe) }; }
+            catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
         // a portable copy's start never writes the value, so its setting follows the value (this build's own: settings.json is the official build's too)
         if (!byUser && StartsAtSignIn() is { } on && on != k.StartsWithWindows)
             k.ForkSettings = k.ForkSettings with { StartWithWindows = on };
