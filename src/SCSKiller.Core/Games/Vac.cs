@@ -28,12 +28,18 @@ public static class Vac
     /// <param name="LaunchExes">the file names of the exes its launch options start, every branch's</param>
     sealed record SteamApp(bool? Vac, string[] LaunchExes);
 
-    /// <summary>The Steam app the game is: by its "steam:" id, else by the library folder it's in. Steam: whether it is in
+    /// <summary>The Steam app the game is: by its "steam:" id, else by the library folder it's in, the folder's owner when a pack
+    /// shares it (<see cref="SteamSource.FolderOwner"/>). Steam: whether it is in
     /// Steam at all (false: outside every Steam library, VAC doesn't apply); a null id with Steam = no manifest names it.</summary>
     public static uint? AppId(Game g, string steamRoot, out bool steam)
     {
         steam = true;
-        if (g.Id.StartsWith("steam:", StringComparison.Ordinal)) return SteamSource.AppId(g.Id);
+        if (g.Id.StartsWith("steam:", StringComparison.Ordinal))
+        {
+            var id = SteamSource.AppId(g.Id);
+            try { return SteamSource.FolderOwner(g.InstallDir, id); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return id; }
+        }
         bool? exeWeGame = null;
         // a WeGame install folder no manifest names is no Steam game's, as the proxy's vac_now takes the exe and its final path
         bool WeGame(string path)
@@ -49,9 +55,9 @@ public static class Vac
         {
             try
             {
-                if (SteamSource.AppAt(steamRoot, path) is { InLibrary: true } at && (at.Id != null || !WeGame(path))) return at.Id;
+                if (SteamSource.AppAt(steamRoot, path) is { InLibrary: true } at && (at.Id != null || !WeGame(path))) return SteamSource.FolderOwner(path, at.Id);
                 // through a link, as the proxy resolves the exe: a hand-added folder can be a junction into a library
-                if (GameFiles.FinalPath(path) is { } real && SteamSource.AppAt(steamRoot, real) is { InLibrary: true } linked && (linked.Id != null || !WeGame(real))) return linked.Id;
+                if (GameFiles.FinalPath(path) is { } real && SteamSource.AppAt(steamRoot, real) is { InLibrary: true } linked && (linked.Id != null || !WeGame(real))) return SteamSource.FolderOwner(real, linked.Id);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
@@ -211,7 +217,8 @@ public static class Vac
         if (steam && id == null && SteamShortcuts.AppId(g.Id) is { } own && InOwnPrefix(own, g.InstallDir, root, leftOut) && InOwnPrefix(own, g.ExePath, root, leftOut))
             steam = false;
         if (steam && (id is not { } app || Valve.Contains(app) || Apps(path) is not { } apps || apps.GetValueOrDefault(app)?.Vac != false)) return true;
-        return Named(g).Any(n => Valve.Contains(n) || Apps(path)?.GetValueOrDefault(n) is { Vac: true or null });
+        // Steam's app info there but unreadable can't say, as the proxy's named_vac refuses it
+        return Named(g).Any(n => Valve.Contains(n) || (Apps(path) is { } info ? info.GetValueOrDefault(n) is { Vac: true or null } : SteamSource.AppInfoStamp(path).Length > 0));
     }
 
     /// <summary>The app ids the steam_appid.txt files name in the folders the proxy's vac_named reads (folders_to: the exe's
@@ -280,14 +287,13 @@ public static class Vac
     static Dictionary<uint, SteamApp>? Apps(string path)
     {
         if (path.Length == 0) return null;
-        var f = new FileInfo(path);
-        var stamp = f.Exists ? $"{f.Length}:{f.LastWriteTimeUtc.Ticks}" : "";
+        var stamp = SteamSource.AppInfoStamp(path);
         lock (Gate)
         {
             if (_cache is { } c && c.Path == path && c.Stamp == stamp && (c.Apps != null || c.Age.Elapsed < RetryFailed)) return c.Apps;
             var states = new Dictionary<uint, uint>();
-            string? error = f.Exists ? null : "missing";
-            var apps = (f.Exists ? SteamSource.Apps(path, null, states, e => error = e) : null)
+            string? error = stamp.Length > 0 ? null : "missing";
+            var apps = (stamp.Length > 0 ? SteamSource.Apps(path, null, states, e => error = e) : null)
                 ?.ToDictionary(a => a.Key, a => new SteamApp(Verdict(a.Value, states.GetValueOrDefault(a.Key)), LaunchExes(a.Value)));
             // an entry that doesn't parse is listed without usable info, as the proxy's damaged entry
             if (apps != null) foreach (var id in states.Keys) apps.TryAdd(id, new SteamApp(null, []));

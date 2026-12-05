@@ -1,8 +1,10 @@
 // The parts of the recorder's admission that read values alone, shared with `selftest admission`: the stamp sig= covers and
 // the verdict from what the checks found.
 #pragma once
+#include <cstdlib>
 #ifdef _WIN32
 #include <windows.h>
+#include <intrin.h>
 #else
 #include <strings.h>
 #include <wchar.h>
@@ -41,10 +43,19 @@ static inline std::string to_utf8(const std::wstring& w) {
     return s;
 }
 #endif
+#include <cerrno>
+#include <chrono>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <io.h>
+// whole Unix seconds, floored (before 1970 too, which _fstat64 reports as -1)
+static int64_t filetime_seconds(const FILETIME& t) { return (int64_t)((((uint64_t)t.dwHighDateTime << 32) | t.dwLowDateTime) / 10000000ull) - 11644473600ll; }
+#endif
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <vector>
 
 // why with the path of the one file it is about, for the app to show ("<why>: <path>"), until this thread's next call. The
@@ -77,10 +88,11 @@ inline const char* with_path(const char* why, const std::string& p) {
 }
 
 // The stamp lines sig= covers, as ScsKiller.Signed writes them: exe_size=, exe_time=, arm= when it is there, then pid= and
-// pid_time= when pid= is there, then risk= when it is there, then the others and the traversal_ lines (traversal_lines).
+// pid_time= when pid= is there, then risk= when it is there, then the others, the traversal_ lines (traversal_lines), shaders= and out=.
 inline std::wstring signed_stamp(const std::wstring& size, const std::wstring& time, const std::wstring& pid, const std::wstring& pid_time, const std::wstring& risk,
                                  const std::wstring& vendor = L"", const std::wstring& overlay = L"", const std::wstring& play_s = L"", const std::wstring& tag = L"",
-                                 const std::wstring& traversal = L"", const std::wstring& arm = L"") {
+                                 const std::wstring& traversal = L"", const std::wstring& arm = L"", const std::wstring& shaders = L"",
+                                 const std::wstring& out = L"") {
     std::wstring s = L"exe_size=" + size + L"\r\nexe_time=" + time + L"\r\n";
     if (!arm.empty()) s += L"arm=" + arm + L"\r\n";
     if (!pid.empty()) s += L"pid=" + pid + L"\r\npid_time=" + pid_time + L"\r\n";
@@ -89,7 +101,9 @@ inline std::wstring signed_stamp(const std::wstring& size, const std::wstring& t
     if (!overlay.empty()) s += L"overlay=" + overlay + L"\r\n";
     if (!play_s.empty()) s += L"ab_play_s=" + play_s + L"\r\n";
     if (!tag.empty()) s += L"ab_tag=" + tag + L"\r\n";
-    return s + traversal;
+    s += traversal;
+    if (!shaders.empty()) s += L"shaders=" + shaders + L"\r\n";
+    return out.empty() ? s : s + L"out=" + out + L"\r\n";
 }
 
 // traversal.h's keys, in the order ScsKiller.TraversalKeys writes them: sig= covers their lines, so a hand edit can't turn the
@@ -210,7 +224,7 @@ static const wchar_t* const kAntiCheatMarkers[] = {  // GameFiles.Markers; "*x":
     L"BlackCall.aes", L"BlackCall64.aes", L"BlackCat64.sys", L"HShield", L"PunkBuster", L"PnkBstrA.exe", L"pbsvc.exe", L"pbsv.dll",
     L"equ8_conf.json", L".build.info", L".product.db", L"Warframe.x64.exe", L"ONCE_HUMAN.exe",
     L"Marvel-Win64-Shipping.exe", L"Marvel-Win64-Test.exe", L"Marvel.exe", L"MarvelRivals_Launcher.exe", L"FragPunk.exe", L"nshm.exe",
-    L"NarakaBladepoint.exe", L"Discovery.exe", L"Discovery-e.exe", L"Discovery-d.exe", L"DungeonCrawler.exe", L"ModernWarfare.exe", L"cod.exe",
+    L"NarakaBladepoint.exe", L"wwm.exe", L"Discovery.exe", L"Discovery-e.exe", L"Discovery-d.exe", L"DungeonCrawler.exe", L"ModernWarfare.exe", L"cod.exe",
     L"forzahorizon5.exe", L"forzahorizon6.exe",
     L"PathOfExile.exe", L"PathOfExile_x64.exe", L"PathOfExileSteam.exe", L"PathOfExile_x64Steam.exe", L"PathOfExileEGS.exe",
     L"PathOfExile_x64EGS.exe", L"PathOfExile_KG.exe", L"PathOfExile_x64_KG.exe",
@@ -291,6 +305,33 @@ static bool vdf_one(const Vdf& o, const char* key, std::string& v) {
 }
 
 static bool all_digits(const std::string& s) { return !s.empty() && s.find_first_not_of("0123456789") == std::string::npos; }
+
+// A Steam manifest's claim on its folder: 2 when it has bytes there (SizeOnDisk) and is fully installed (StateFlags 4), 1 with
+// bytes otherwise, 0 without. A pack or licence that installs into another app's folder writes SizeOnDisk 0.
+static int folder_claim(const Vdf& app) {
+    std::string s, f;
+    if (!vdf_one(app, "sizeondisk", s) || !all_digits(s) || s.find_first_not_of('0') == std::string::npos) return 0;
+    return vdf_one(app, "stateflags", f) && all_digits(f) && f.size() <= 10 && (strtoull(f.c_str(), nullptr, 10) & 4) ? 2 : 1;
+}
+
+// Several Steam apps' manifests name the game's folder (claims: each one's folder_claim): apps becomes the one with bytes in
+// it, fully installed, when it is the only one with bytes and vac_of clears every other. Else the refusal.
+template <class VacOf>
+static const char* folder_owner(std::vector<uint32_t>& apps, const std::vector<int>& claims, const VacOf& vac_of) {
+    const char* const two = "VAC: two Steam manifests name the game's folder";
+    size_t own = apps.size();
+    for (size_t i = 0; i < apps.size(); ++i) {
+        if (!claims[i]) continue;
+        if (own < apps.size()) return two;
+        own = i;
+    }
+    if (own == apps.size() || claims[own] != 2) return two;
+    for (size_t i = 0; i < apps.size(); ++i)
+        if (i != own && vac_of(apps[i])) return two;
+    apps = {apps[own]};
+    return nullptr;
+}
+
 static const uint32_t kValveVac[] = {10, 80, 240, 300, 320, 440, 500, 550, 570, 730, 4000, 1422450};  // Games.Vac.Valve
 // vac_of's findings that Steam has no info about the app, compared by address
 static const char kVacNoSteam[] = "VAC: Steam's folder is unknown";
@@ -356,3 +397,182 @@ struct Kv {
         }
     }
 };
+
+// vac_of's verdict on an app's binary KeyValues at entry[at] (names: its key table, null: inline keys) and info state.
+static const char* vac_verdict(const std::string& entry, size_t at, const std::vector<std::string>* names, uint32_t state) {
+    Kv kv{entry, at, names};
+    if (!kv.object(0, 0)) return "VAC: the game's entry in appinfo.vdf is damaged";
+    if (!kv.common) return kVacNoInfo;
+    if (kv.vac) return "VAC (Steam marks the game)";
+    if (!kv.category && state != 2) return kVacNoInfo;
+    return nullptr;
+}
+
+// shard_find's findings compared by address: appinfo_00.vdf isn't there; the set reads but the app's entry in it doesn't
+static const char kNoShards[] = "VAC: Steam has no app info shards";
+static const char kShardEntryDamaged[] = "VAC: the game's entry in Steam's app info shards is damaged";
+
+// The app's entry in the 256 shards that replace appinfo.vdf (Games.SteamSource.Shards, same layout and checks): open(i)
+// opens appinfo_<i as 2 hex digits>.vdf, null when it can't. Each shard is read whole once, then parsed, and every one is
+// checked, as the app can be in any. Found (nullptr): kv is its binary KeyValues, names its shard's key table, state 2 when
+// Steam has its info, else 1. Not in a whole set: kVacNotListed. Listed twice or oversized: kShardEntryDamaged. Those three
+// are the set's answer. appinfo_00.vdf absent: kNoShards. Else why the set can't be read. newest: the latest modification
+// time of the shards read, in whole seconds (Games.SteamSource.LegacyNewer).
+template <class Open> const char* shard_find(uint32_t app, Open open, std::string& kv, std::vector<std::string>& names, uint32_t& state, int64_t& newest) {
+    kv.clear(), names.clear();
+    newest = INT64_MIN;
+    int found = 0;
+    bool oversized = false;
+    for (int i = 0; i < 256; i++) {
+        errno = 0;
+        FILE* f = open(i);
+        if (!f) return i == 0 && errno == ENOENT ? kNoShards : "VAC: Steam's app info shards can't be read";
+#ifdef _WIN32
+        FILETIME w;
+        const bool stamped = GetFileTime((HANDLE)_get_osfhandle(_fileno(f)), nullptr, nullptr, &w);
+        const int64_t mtime = stamped ? filetime_seconds(w) : 0;
+#else
+        struct stat st;
+        const bool stamped = !fstat(fileno(f), &st);
+        const int64_t mtime = stamped ? (int64_t)st.st_mtime : 0;
+#endif
+        if (!stamped) return fclose(f), "VAC: Steam's app info shards can't be read";
+        if (mtime > newest) newest = mtime;
+        std::string b, again;
+        long flen = -1;
+        // read twice: a shard Steam rewrites in place meanwhile can't mix two writes
+        const bool read = !fseek(f, 0, SEEK_END) && (flen = ftell(f)) >= 44 && flen <= (192l << 20) + 44 && !fseek(f, 0, SEEK_SET)
+                          && (b.resize((size_t)flen), fread(&b[0], 1, b.size(), f) == b.size()) && !fseek(f, 0, SEEK_SET)
+                          && (again.resize(b.size()), fread(&again[0], 1, again.size(), f) == again.size()) && fgetc(f) == EOF && again == b;
+        fclose(f);
+        if (!read) return flen > (192l << 20) + 44 ? "VAC: Steam's app info shards are damaged" : "VAC: Steam's app info shards can't be read";
+        uint32_t h[11];
+        memcpy(h, b.data(), 44);
+        if (h[0] != 0x0756442A) return "VAC: Steam's app info shards aren't understood";
+        // magic, universe, shard, count, apps, index bytes, keys, key bytes, data bytes, 8 more bytes
+        if (h[2] != (uint32_t)i || h[3] != 256 || 44ull + h[5] + h[7] + h[8] != b.size() || h[4] > h[5] / 80 || h[6] > h[7] || h[5] > (64u << 20) || h[7] > (64u << 20))
+            return "VAC: Steam's app info shards are damaged";
+        // index records: u32 app, payload offset, payload size, 50 bytes (byte 20: 0 when Steam has the info), u32 n, n u32s,
+        // 13 bytes, a NUL-terminated string
+        const size_t end = 44 + (size_t)h[5], data = end + h[7];
+        size_t at = 44, off = 0, size = 0;
+        bool here = false;
+        uint8_t flag = 0;
+        for (uint32_t n = 0; n < h[4]; n++) {
+            uint32_t r[3], extra;
+            if (end - at < 66) return "VAC: Steam's app info shards are damaged";
+            memcpy(r, b.data() + at, 12), memcpy(&extra, b.data() + at + 62, 4);
+            if (r[2] < 20 || (uint64_t)r[1] + r[2] > h[8] || extra > h[5] / 4 || end - at - 66 < 4ull * extra + 14) return "VAC: Steam's app info shards are damaged";
+            const size_t z = b.find('\0', at + 66 + 4 * (size_t)extra + 13);
+            if (z == std::string::npos || z >= end) return "VAC: Steam's app info shards are damaged";
+            if (r[0] == app) here = true, found++, off = r[1], size = r[2], flag = (uint8_t)b[at + 32];
+            at = z + 1;
+        }
+        if (at != end) return "VAC: Steam's app info shards are damaged";
+        size_t keys = 0;
+        std::vector<std::string> table;
+        for (size_t p = end; p < data; keys++) {
+            const size_t z = b.find('\0', p);
+            if (z == std::string::npos || z >= data) return "VAC: Steam's app info shards are damaged";
+            if (here) table.push_back(b.substr(p, z - p));
+            p = z + 1;
+        }
+        if (keys != h[6]) return "VAC: Steam's app info shards are damaged";
+        if (here) {
+            oversized = size > (16u << 20);
+            if (!oversized) kv = b.substr(data + off + 20, size - 20);
+            names.swap(table), state = flag ? 1 : 2;
+        }
+    }
+    if (found > 1 || oversized) return kv.clear(), names.clear(), kShardEntryDamaged;
+    return found ? nullptr : kVacNotListed;
+}
+
+// The binding's refusal (admit.h's bound_here): the cfg names another process.
+static const char* const kBoundElsewhere = "bound to another process";
+// How long a successor's recorder waits for the app's handover (ScsKiller.HandoverCap): the app decides within 8 s.
+static const unsigned kHandoverCapMs = 10000;
+
+// ScsKiller.HandoverFile's note, "<pid> <pid_time> <app pid> <app's creation time>", names the binding pid and at; app and
+// app_at: the app that wrote it.
+inline bool handover_names(const std::string& note, uint64_t pid, uint64_t at, uint64_t& app, uint64_t& app_at) {
+    unsigned long long p, t, a, b;
+    char end;
+    if (sscanf(note.c_str(), "%llu %llu %llu %llu%c", &p, &t, &a, &b, &end) != 4) return false;
+    app = a, app_at = b;
+    return p == pid && t == at;
+}
+
+// A successor's wait for its handover: while why is the binding's refusal and due() holds (the note names the binding, its app
+// runs), again(why) every 25 ms, the verdict on a changed cfg (why while it is unchanged), until one isn't the binding's or
+// cap_ms pass. Once due() fails, again() once more: the app may have signed this process's cfg and named it in the note since.
+template <class Due, class Again> const char* handover_wait(const char* why, Due due, Again again, unsigned cap_ms) {
+    const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(cap_ms);
+    while (why && !strcmp(why, kBoundElsewhere) && std::chrono::steady_clock::now() < end) {
+        if (!due()) return again(why);
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        why = again(why);
+    }
+    return why;
+}
+
+#ifdef _WIN32
+static uint64_t created_of(HANDLE h) {
+    FILETIME c, x1, x2, x3;
+    return GetProcessTimes(h, &c, &x1, &x2, &x3) ? (uint64_t)c.dwHighDateTime << 32 | c.dwLowDateTime : 0;
+}
+// The process pid runs, created at at (FILETIME, UTC).
+static bool process_runs(uint64_t pid, uint64_t at) {
+    HANDLE h = pid && pid <= MAXDWORD ? OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid) : nullptr;
+    const bool runs = h && created_of(h) == at && WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+    if (h) CloseHandle(h);
+    return runs;
+}
+// This thread holds the loader lock (the PEB's LoaderLock); unknown counts as held.
+static bool under_loader_lock() {
+#ifdef _WIN64
+    void* cs = *(void* const*)((const uint8_t*)__readgsqword(0x60) + 0x110);
+#else
+    void* cs = *(void* const*)((const uint8_t*)__readfsdword(0x30) + 0xa0);
+#endif
+    using Locked = BOOL(NTAPI*)(void*);
+    static const auto locked = (Locked)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlIsCriticalSectionLockedByThread");
+    return !locked || !cs || locked(cs);
+}
+// The pid of h's parent as it was at h's start; 0 when it can't be read.
+
+static uint64_t parent_of(HANDLE h) {
+    struct Basic {
+        LONG status;
+        void* peb;
+        ULONG_PTR affinity;
+        LONG priority;
+        ULONG_PTR pid, parent;
+    } b{};
+    using Query = LONG(WINAPI*)(HANDLE, int, void*, ULONG, ULONG*);
+    static const auto query = (Query)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess");
+    ULONG n = 0;
+    return query && query(h, 0 /* ProcessBasicInformation */, &b, sizeof b, &n) >= 0 ? b.parent : 0;
+}
+// The process pid, created at at, started this one, directly or through up to 3 between: each still running and created
+// before the one it started (a pid reused since can't pass).
+static bool descends_from(uint64_t pid, uint64_t at) {
+    HANDLE h = GetCurrentProcess();
+    uint64_t made = created_of(h);
+    bool yes = false;
+    for (int step = 0; step < 4 && made; ++step) {
+        const uint64_t up = parent_of(h);
+        if (h != GetCurrentProcess()) CloseHandle(h);
+        h = up && up <= MAXDWORD ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)up) : nullptr;
+        const uint64_t t = h ? created_of(h) : 0;
+        if (!t || t >= made) break;
+        if (up == pid) {
+            yes = t == at;
+            break;
+        }
+        made = t;
+    }
+    if (h && h != GetCurrentProcess()) CloseHandle(h);
+    return yes;
+}
+#endif

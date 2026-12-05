@@ -9,17 +9,18 @@ using SCSKiller.Ui.Models;
 
 namespace SCSKiller.Ui.Pages;
 
-/// <summary>The user's own AES keys for an encrypted Unreal game, or a BlackSpace game's key: checked against the game's
+/// <summary>The user's own AES keys for an encrypted Unreal game, or another engine's game key: checked against the game's
 /// files and stored on this PC only.</summary>
 static class AesKeyDialog
 {
     /// <summary>True once a key that opens the game's files is stored; the caller then re-reads the game.
-    /// <paramref name="reason"/>: the Library's Why?, shown above the key. <paramref name="lookedUp"/>: the Why? dialog's key
-    /// lookup (<see cref="AddKeyLookup"/>) is offered, and runs this once it stores a key, with the dialog still open.
-    /// <paramref name="replace"/>: "Change AES key": the key the lookup finds replaces the stored ones.</summary>
-    public static async Task<bool> ShowAsync(string id, string title, string? reason = null, bool aes = true, Action? lookedUp = null, bool replace = false)
+    /// <paramref name="reason"/>: the Library's Why?, shown above the key. <paramref name="file"/>: the key or a file's path.
+    /// <paramref name="lookedUp"/>: the Why? dialog's key lookup (<see cref="AddKeyLookup"/>) is offered, and runs this once
+    /// it stores a key, with the dialog still open. <paramref name="replace"/>: "Change AES key": the key the lookup finds
+    /// replaces the stored ones.</summary>
+    public static async Task<bool> ShowAsync(string id, string title, string? reason = null, bool aes = true, bool file = false, bool keyless = false, Action? lookedUp = null, bool replace = false)
     {
-        var (dialog, box) = Dialog(title, reason, aes, aes && lookedUp != null ? id : null, lookedUp, replace);
+        var (dialog, box) = Dialog(title, reason, aes, file, keyless, aes && lookedUp != null ? id : null, lookedUp, replace);
         if (await App.ShowAsync(dialog) != ContentDialogResult.Primary) return false;
         var key = (box.Text ?? "").Trim();
         (bool Stored, IReadOnlyList<string> Refused) result;
@@ -30,15 +31,15 @@ static class AesKeyDialog
     }
 
     /// <param name="lookupId">the game whose key the dialog offers to look up (<see cref="AddKeyLookup"/>); null: none</param>
-    public static (ContentDialog Dialog, TextBox Box) Dialog(string title, string? reason, bool aes, string? lookupId = null, Action? lookedUp = null, bool replace = false)
+    public static (ContentDialog Dialog, TextBox Box) Dialog(string title, string? reason, bool aes, bool file = false, bool keyless = false, string? lookupId = null, Action? lookedUp = null, bool replace = false)
     {
-        var box = new TextBox { PlaceholderText = aes ? MultiKeyHint : "0x followed by 64 hex digits", Classes = { "clearButton" }, AcceptsReturn = aes, MaxHeight = 160 };
+        var box = new TextBox { PlaceholderText = aes ? MultiKeyHint : file ? "The key, or the path of a file that holds it" : "0x followed by 64 hex digits", Classes = { "clearButton" }, AcceptsReturn = aes || file, MaxHeight = 160 };
         var panel = new StackPanel
         {
             Spacing = 12,
             Children =
             {
-                new TextBlock { TextWrapping = TextWrapping.Wrap, Text = (aes ? AesIntro : GameKeyIntro) +
+                new TextBlock { TextWrapping = TextWrapping.Wrap, Text = (aes ? AesIntro : keyless ? RecordedIntro : file ? FileKeyIntro : GameKeyIntro) +
                     (lookupId != null ? " Look the key up online, or paste it if you have it" : " If you have the key, paste it here") +
                     ": it's checked against the game's files and kept on this PC only." },
                 new StackPanel { Spacing = 8, Children = { new TextBlock { Text = aes ? "AES key" : "Game key" }, box } },
@@ -136,6 +137,8 @@ static class AesKeyDialog
     const string MultiKeyHint = "0x and 64 hex digits, one key per line";
     const string AesIntro = "Kindling couldn't find this game's key in its exe (protected exes hide it).";
     const string GameKeyIntro = "With this game's key, Kindling compiles it without a recording.";
+    const string FileKeyIntro = "Kindling can't read all of this game's shaders without its key.";
+    const string RecordedIntro = "Without its key, Kindling compiles only the pipelines it records while you play. The key adds the shaders in the game's files.";
     const string LookupHint = "Downloads a public list of game keys. It's a plain download: nothing about you or your games is sent.";
     const string ReplaceHint = "A key it finds that opens the game's files replaces the key stored now.";
     const string SavedPageHint = "If the lookup says the forum asked for a browser check, do it by hand: open the list, save the page (Ctrl+S, \"Webpage, HTML only\" is enough), then load the saved file.";
