@@ -52,8 +52,8 @@ public sealed class UnrealKeys(string dataDir)
         Directory.CreateDirectory(Path.GetDirectoryName(KeyFile(game))!);
         if (key == null) File.WriteAllLines(ScanFile(game), [stamp, why]);
         else
-            using (new AppStore.PathGate(KeyFile(game)))   // a key stored during the scan stays
-                if (!File.Exists(KeyFile(game))) AppStore.WriteAtomic(KeyFile(game), Encoding.UTF8.GetBytes(key.KeyString));
+            using (new AppStore.PathGate(KeyFile(game)))   // a key stored during the scan stays; a file that holds none is replaced
+                if (Stored(game).Count == 0) AppStore.WriteAtomic(KeyFile(game), Encoding.UTF8.GetBytes(key.KeyString));
         if (key != null) KeyCollection.Forget(LookupFile(game));   // only candidates tried in vain are remembered: once this key is lost, again
         return key != null ? [new UnrealKey(key, null)] : [];
     }

@@ -640,11 +640,10 @@ public sealed class Sharing
         if (!enabled() || clock.GetUtcNow() < reportBackoffUntil) return false;
         try { if (File.Exists(stamp) && File.ReadAllText(stamp) == warm) return false; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }   // can't tell whether it went, nor record that it does: not sent now
-        if (report() is not { } r) return false;
+        // again before each send (here and before each retry): turned off while the report was read or an earlier try went
+        if (report() is not { } r || !enabled()) return false;
         async Task<HttpResponseMessage> Post(OutcomeReport sent)
         {
-            // again before each send: turned off while the report was read or an earlier try went
-            if (!enabled()) throw new InvalidOperationException("sharing was turned off");
             var request = new HttpRequestMessage(HttpMethod.Post, new Uri(routes.Primary, "v1/report")) { Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(sent, Json)) };
             request.Content.Headers.ContentType = new("application/json");
             return await http.SendAsync(request, ct);
@@ -658,12 +657,14 @@ public sealed class Sharing
             {
                 res.Dispose();
                 accepts = null;
+                if (!enabled()) return false;
                 res = await Post(r = r with { Identity = null, HitCheck = null, ColdTupleKnown = null });
             }
             if (res.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge
                 && r.Keys?.Sum(k => Base64Url.DecodeFromChars(k).Length) > OutcomeReport.OldMaxKeys * 20)
             {
                 res.Dispose();
+                if (!enabled()) return false;
                 res = await Post(r.Slowest(OutcomeReport.OldMaxKeys));
             }
             using var _ = res;

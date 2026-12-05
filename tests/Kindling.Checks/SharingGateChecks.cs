@@ -46,8 +46,15 @@ static class SharingGateChecks
         finally { Directory.Delete(dir, recursive: true); }
     }
 
+    // the daily check's sharing switch in an app's startup source (read as text: it is wired there, not in Core)
+    static bool DailyCheckNeedsOptIn(string app, [System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        File.ReadLines(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", app))
+            .Where(l => l.Contains("new ActiveCheck(")).ToList() is [var line] && line.Contains("&& real.ForkSettings.ShareRecordings");
+
     public static void Run(Checker c)
     {
+        c.Check("sharing gate: the daily check needs the fork opt-in (Avalonia app)", () => DailyCheckNeedsOptIn(Path.Combine("SCSKiller.Ui", "App.axaml.cs")));
+        c.Check("sharing gate: the daily check needs the fork opt-in (WinUI app)", () => DailyCheckNeedsOptIn(Path.Combine("SCSKiller.App", "App.xaml.cs")));
         c.Check("sharing gate: no fork.json is off", () => !Fork(null).ShareRecordings);
         c.Check("sharing gate: a damaged fork.json is off", () => !Fork("{ not json").ShareRecordings);
         c.Check("sharing gate: a ticked fork.json is on", () => Fork("""{"ShareRecordings":true}""").ShareRecordings);
@@ -56,5 +63,20 @@ static class SharingGateChecks
         var on = true;
         c.Check("sharing gate: sharing turned off while the report is read sends nothing", () =>
             Sent(() => on, () => { on = false; return Report; }) == 0);
+        c.Check("sharing gate: turned back on, the report goes at once (no wait from the stop)", () =>
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "kindling-checks-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var server = new Counting();
+                var share = true;
+                var sharing = new Sharing(dir, () => share, new RouteFailover(server, [new Uri("http://127.0.0.1:9/")]));
+                var stopped = sharing.ReportAsync(Path.Combine(dir, "game"), "warm1", () => { share = false; return Report; }).Result;
+                share = true;
+                return !stopped && server.Requests == 0 && sharing.ReportAsync(Path.Combine(dir, "game"), "warm1", () => Report).Result && server.Requests > 0;
+            }
+            finally { Directory.Delete(dir, recursive: true); }
+        });
     }
 }
