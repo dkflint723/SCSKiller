@@ -3,8 +3,10 @@ using SCSKiller.Core.App;
 
 namespace SCSKiller.Ui.Models;
 
-/// <summary>The welcome's boxes and whether its Sign in button closed it. <paramref name="RecordAll"/>: null where it has no recorder box.</summary>
-public sealed record WelcomeAnswer(bool Share, bool Diagnostics, bool ActiveCheck, bool SignIn, bool? RecordAll = null);
+/// <summary>The welcome's boxes and whether its Sign in button closed it. <paramref name="RecordAll"/>: null where it has no recorder box.
+/// No daily check: Kindling never sends it (a -dkfork version is the internal channel), and settings.json's answer is an
+/// official install's to keep.</summary>
+public sealed record WelcomeAnswer(bool Share, bool Diagnostics, bool SignIn, bool? RecordAll = null);
 
 /// <summary>The dialogs at the start, one at a time. An ask returns null when its dialog couldn't open (another one was
 /// up): nothing is saved, so the next start asks again.</summary>
@@ -14,14 +16,13 @@ public static class StartFlow
     public static async Task<bool> WelcomeAsync(IScsKiller core, Func<Task<WelcomeAnswer?>> ask)
     {
         if (await ask() is not { } a) return false;
-        core.Settings = ActiveCheck.Answered(Diagnostics.Answered(core.Settings, a.Diagnostics), a.ActiveCheck) with { WelcomeSeen = true, ShareRecordings = a.Share, RecordAllGames = a.RecordAll ?? core.Settings.RecordAllGames };
+        core.Settings = Diagnostics.Answered(core.Settings, a.Diagnostics) with { WelcomeSeen = true, ShareRecordings = a.Share, RecordAllGames = a.RecordAll ?? core.Settings.RecordAllGames };
         return a.SignIn;
     }
 
-    /// <summary>A later start's one-time questions: the daily check, then diagnostics. True from an ask turns it on.</summary>
-    public static async Task QuestionsAsync(IScsKiller core, Func<Task<bool?>> activeCheck, Func<Task<bool?>> diagnostics)
+    /// <summary>A later start's one-time question: diagnostics (no daily check, see <see cref="WelcomeAnswer"/>). True turns it on.</summary>
+    public static async Task QuestionsAsync(IScsKiller core, Func<Task<bool?>> diagnostics)
     {
-        if (ActiveCheck.Asks(core.Settings) && await activeCheck() is { } on) core.Settings = ActiveCheck.Answered(core.Settings, on);
         if (Diagnostics.Asks(core.Settings) && await diagnostics() is { } share) core.Settings = Diagnostics.Answered(core.Settings, share);
     }
 

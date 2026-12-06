@@ -28,7 +28,7 @@ static class StartDialogs
         }
         else run = async () =>
         {
-            await StartFlow.QuestionsAsync(core, AskActiveCheckAsync, AskDiagnosticsAsync);
+            await StartFlow.QuestionsAsync(core, AskDiagnosticsAsync);
             await StartFlow.TraversalAsync(core, AskTraversalAsync);
             // recorded before it shows: if another dialog is up, About shows it
             if (WhatsNew.AtStart(Host.Store, firstRun: false, AppVersion.Current) is { } news) await TryShowAsync(WhatsNewDialog.Build(news));
@@ -131,10 +131,9 @@ static class StartDialogs
         }
         var share = Box(c.Share);
         var diagnostics = Box("Share diagnostics to help fix problems");
-        var active = Box("Send an anonymous daily check", "Helps SCSKiller count active installs so it can size its servers. Once a day, the app's version and GPU vendor, no identifier.");
-        panel.Children.AddRange([share, diagnostics, active]);
+        panel.Children.AddRange([share, diagnostics]);
         var dialog = new ContentDialog { Title = $"Welcome to {ForkBuild.Name}", Content = panel, PrimaryButtonText = c.SignIn, CloseButtonText = c.Dismiss, DefaultButton = ContentDialogButton.Primary };
-        return (dialog, result => new(share.IsChecked == true, diagnostics.IsChecked == true, active.IsChecked == true, result == ContentDialogResult.Primary, record == null ? null : record.IsChecked == true));
+        return (dialog, result => new(share.IsChecked == true, diagnostics.IsChecked == true, result == ContentDialogResult.Primary, record == null ? null : record.IsChecked == true));
     }
 
     // never pre-ticked: that isn't consent
@@ -146,28 +145,6 @@ static class StartDialogs
         AutomationProperties.SetName(box, text);
         return box;
     }
-
-    static async Task<bool?> AskActiveCheckAsync() => await AskAsync(ActiveCheckDialog()) is { } r ? r == ContentDialogResult.Primary : null;
-
-    public static ContentDialog ActiveCheckDialog() => new()
-    {
-        Title = "Anonymous daily check",
-        Content = new StackPanel
-        {
-            Spacing = 8,
-            Children =
-            {
-                new TextBlock
-                {
-                    Text = $"Once a day {ForkBuild.Name} can tell SCSKiller's server that an install is active, with its version and GPU vendor and no identifier. "
-                        + "This helps SCSKiller count active installs so it can size its servers. It's off until you turn it on.",
-                    TextWrapping = TextWrapping.Wrap,
-                },
-                new TextBlock { Text = "Change it any time in Settings.", TextWrapping = TextWrapping.Wrap, Classes = { "Caption" } },
-            },
-        },
-        PrimaryButtonText = "Turn it on", CloseButtonText = "Keep it off", DefaultButton = ContentDialogButton.None,   // no nudge either way
-    };
 
     static async Task<TraversalMode?> AskTraversalAsync() => await AskAsync(TraversalDialog(TraversalFix.LowVram(Host.Core.Vendor.Gpu))) is { } r
         ? r == ContentDialogResult.Primary ? TraversalMode.All : TraversalMode.Off : null;

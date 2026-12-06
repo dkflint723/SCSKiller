@@ -12,7 +12,6 @@ static partial class Screenshots
     {
         await dialog(WhatsNewDialog.Build(WhatsNew.Section(WhatsNew.Changelog, "1.2.4")!), "whatsnew");
         if (WhatsNew.ForAbout(AppVersion.Current) is { } current) await dialog(WhatsNewDialog.Build(current), "whatsnew-current");
-        await dialog(StartDialogs.ActiveCheckDialog(), "daily-check");
     }
 
     // About: as it opens, then with the trademarks and the first licence open

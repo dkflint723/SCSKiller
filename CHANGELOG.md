@@ -45,6 +45,8 @@ All notable changes to the SCSKiller app and command line. Versions follow [Sema
 - The key lookup says what it downloads, and its manual fallback is two numbered steps. An import that found no working
   key for a game says what to try next.
 - The navigation buttons have tooltips while the side bar shows icons only.
+- Kindling no longer asks about the anonymous daily check, in the welcome, at a later start or in Settings: it never
+  sends it (only official SCSKiller releases do), and an official install's answer stays as it was.
 
 ### Name (Kindling, this unofficial build)
 

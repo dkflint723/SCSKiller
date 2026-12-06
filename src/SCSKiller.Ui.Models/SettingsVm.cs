@@ -167,11 +167,6 @@ public sealed class SettingsVm : Bindable
     }
     public bool CanForkShare => Host.Core is ScsKiller;
     public bool? ShareDiagnostics { get => S.ShareDiagnostics; set { if (value is { } v && v != S.ShareDiagnostics) Save(S with { ShareDiagnostics = v }); } }
-    public bool? ActiveCheck
-    {
-        get => SCSKiller.Core.App.ActiveCheck.Allowed(S);
-        set { if (value is { } v && v != SCSKiller.Core.App.ActiveCheck.Allowed(S)) Save(SCSKiller.Core.App.ActiveCheck.Answered(S, v)); }
-    }
     public void GamesChanged() => Changed();   // no driver-cache re-read (Refresh)
     public bool RecordAllGames { get => S.RecordAllGames; set { if (value != S.RecordAllGames) Save(S with { RecordAllGames = value }); } }   // the core reconciles off this thread
     public string RecordAllGamesNote => "Adds a small d3d12.dll or d3d11.dll to games without anti-cheat to catch shaders the plan missed and time each frame, so the game page "

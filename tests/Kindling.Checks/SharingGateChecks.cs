@@ -51,6 +51,26 @@ static class SharingGateChecks
         File.ReadLines(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", app))
             .Where(l => l.Contains("new ActiveCheck(")).ToList() is [var line] && line.Contains("&& real.ForkSettings.ShareRecordings");
 
+    // requests one daily check makes at the fake server, turned on, for a build of this version
+    static int DailyCheckRequests(string version)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kindling-checks-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var server = new Counting();
+            new ActiveCheck(dir, () => true, SCSKiller.Core.GpuVendor.Nvidia, AppVersion.Parse(version), new RouteFailover(server, [new Uri("http://127.0.0.1:9/")])).SendAsync().Wait();
+            return server.Requests;
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
+
+    // the Avalonia app's start flow, dialogs and Settings, read as text: they never name the daily-check setting, so none
+    // writes an answer to the shared settings.json however it is spelled
+    static bool WritesNoDailyCheck([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        new[] { Path.Combine("SCSKiller.Ui.Models", "StartFlow.cs"), Path.Combine("SCSKiller.Ui.Models", "SettingsVm.cs"), Path.Combine("SCSKiller.Ui", "StartDialogs.cs"),
+                Path.Combine("SCSKiller.Ui", "Pages", "SettingsPage.axaml"), Path.Combine("SCSKiller.Ui", "Pages", "SettingsPage.axaml.cs") }
+            .All(f => !File.ReadAllText(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", f)).Contains("ActiveCheck"));
+
     sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
@@ -101,6 +121,9 @@ static class SharingGateChecks
         });
         c.Check("sharing gate: the daily check needs the fork opt-in (Avalonia app)", () => DailyCheckNeedsOptIn(Path.Combine("SCSKiller.Ui", "App.axaml.cs")));
         c.Check("sharing gate: the daily check needs the fork opt-in (WinUI app)", () => DailyCheckNeedsOptIn(Path.Combine("SCSKiller.App", "App.xaml.cs")));
+        c.Check("daily check: an official release's version sends it when on", () => DailyCheckRequests("1.4.9") == 1);
+        c.Check("daily check: a Kindling (-dkfork) version never sends it, even when on", () => DailyCheckRequests("1.4.9-dkfork.1") == 0);
+        c.Check("daily check: Kindling's welcome, start questions and Settings leave the shared answer alone", () => WritesNoDailyCheck());
         c.Check("sharing gate: no fork.json is off", () => !Fork(null).ShareRecordings);
         c.Check("sharing gate: a damaged fork.json is off", () => !Fork("{ not json").ShareRecordings);
         c.Check("sharing gate: a ticked fork.json is on", () => Fork("""{"ShareRecordings":true}""").ShareRecordings);
