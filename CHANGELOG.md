@@ -54,6 +54,8 @@ All notable changes to the SCSKiller app and command line. Versions follow [Sema
   dialog, the notification area, notifications, the sign-in page and the command line's usage say Kindling. Its files,
   data folder, recorder files in game folders and the `scskiller` command keep their names, so it still works beside an
   official build.
+- **Kindling has its own icon, a flame**, in the notification area, the taskbar, its windows, shortcuts and the
+  installer, so it isn't mistaken for an official SCSKiller beside it, which keeps the lightning bolt.
 
 ### Sharing (Kindling, this unofficial build)
 
