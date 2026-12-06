@@ -71,6 +71,16 @@ static class SharingGateChecks
                 Path.Combine("SCSKiller.Ui", "Pages", "SettingsPage.axaml"), Path.Combine("SCSKiller.Ui", "Pages", "SettingsPage.axaml.cs") }
             .All(f => !File.ReadAllText(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", f)).Contains("ActiveCheck"));
 
+    static bool HasNoSupportPopup([System.Runtime.CompilerServices.CallerFilePath] string here = "")
+    {
+        var src = Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src");
+        return !File.Exists(Path.Combine(src, "SCSKiller.Ui.Models", "SupportPopup.cs"))
+            && Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
+                // Contracts.cs declares the fields, kept for an official install's settings.json
+                .Where(f => Path.GetFileName(f) != "Contracts.cs" && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+                .All(f => File.ReadAllText(f) is var t && !t.Contains("SupportFirstUse") && !t.Contains("SupportAsks") && !t.Contains("SupportAskedAt"));
+    }
+
     sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
@@ -124,6 +134,9 @@ static class SharingGateChecks
         c.Check("daily check: an official release's version sends it when on", () => DailyCheckRequests("1.4.9") == 1);
         c.Check("daily check: a Kindling (-dkfork) version never sends it, even when on", () => DailyCheckRequests("1.4.9-dkfork.1") == 0);
         c.Check("daily check: Kindling's welcome, start questions and Settings leave the shared answer alone", () => WritesNoDailyCheck());
+        c.Check("support popup: Kindling has none and leaves the shared state alone", () => HasNoSupportPopup());
+        c.Check("support popup: settings.json keeps an official install's state", () =>
+            new[] { "SupportFirstUse", "SupportAsks", "SupportAskedAt" }.All(p => typeof(SCSKiller.Core.Settings).GetProperty(p) != null));
         c.Check("sharing gate: no fork.json is off", () => !Fork(null).ShareRecordings);
         c.Check("sharing gate: a damaged fork.json is off", () => !Fork("{ not json").ShareRecordings);
         c.Check("sharing gate: a ticked fork.json is on", () => Fork("""{"ShareRecordings":true}""").ShareRecordings);

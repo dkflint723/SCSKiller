@@ -235,7 +235,7 @@ public sealed class GameRecord
     public string? CompileFailedBuild { get; set; }          // Game.Version ("" without one) whose last compile failed or was refused; null = none since the last complete one
     public string? CompileFailedWhy { get; set; }            // that compile's error without its log path (ScsKiller.WithoutLog), the home folder masked; null = none kept
     public BeforeAfterRecord? BeforeAfter { get; set; }      // a before and after recording in progress, or the last one done; null = none
-    public int CreatingCompiles { get; set; }                // complete compiles that created pipelines (SupportPopup): clearing the cache keeps it
+    public int CreatingCompiles { get; set; }                // complete compiles that created pipelines (official builds' support popup): clearing the cache keeps it
 }
 
 /// <summary>A game's before and after recording (ScsKiller.BeforeAfter). A run is the first launch whose #session stamp is

@@ -702,8 +702,9 @@ public sealed record Settings(int Threads, WarmPriority Priority, DriverUpdateMo
     TraversalMode Traversal = TraversalMode.Off,   // the traversal stutter fix's games, unless a game's TraversalOverride says otherwise (TraversalFix)
     bool TraversalAsked = false,   // its one-time question was answered (TraversalFix.Asks): never asked again
     bool CompactUi = false,   // the Library's summary as two slim tiles instead of the cards
-    DateTimeOffset? SupportFirstUse = null,   // the first window shown with this field known: an update starts the count like a new install (SupportPopup)
-    int SupportAsks = 0,   // times the support popup showed; SupportPopup.MaxAsks once answered
+    // the official builds' support popup, which Kindling doesn't have: kept so its saves leave an official install's state as it was
+    DateTimeOffset? SupportFirstUse = null,   // the first window shown with this field known: an update starts the count like a new install
+    int SupportAsks = 0,   // times the support popup showed; its maximum once answered
     DateTimeOffset? SupportAskedAt = null)   // the last time it showed
 {
     /// <summary>settings.json's keys this build doesn't know (another build's sharing the data folder, such as an upstream
