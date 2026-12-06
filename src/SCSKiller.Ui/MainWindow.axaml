@@ -39,8 +39,7 @@
                         HorizontalContentAlignment="Center" VerticalContentAlignment="Center" WindowDecorationProperties.ElementRole="User">
                     <TextBlock Classes="Icon" Text="{x:Static ui:Glyphs.Menu}" />
                 </Button>
-                <TextBlock Grid.Column="1" Classes="Icon" Text="{x:Static ui:Glyphs.Bolt}" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
-                           Margin="6,0,0,0" VerticalAlignment="Center" />
+                <Image Grid.Column="1" Source="{StaticResource KindlingFlame}" Height="16" Margin="6,0,0,0" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="2" Text="Kindling" FontSize="{DynamicResource TextSize.12}" FontWeight="SemiBold" Margin="16,0,0,0" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="3" Text="An unofficial fork of SCSKiller" Classes="Caption" Margin="8,0,0,0" VerticalAlignment="Center" />
                 <!-- RightHeader: left of the caption buttons (ShowCaptionInset) -->

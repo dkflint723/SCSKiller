@@ -36,7 +36,7 @@
 
             <Border Classes="Card" Padding="20">
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
-                    <TextBlock Classes="Icon" Text="{x:Static ui:Glyphs.Bolt}" FontSize="36" VerticalAlignment="Top" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                    <Image Source="{StaticResource KindlingFlame}" Height="36" VerticalAlignment="Top" />
                     <StackPanel Grid.Column="1" Spacing="4">
                         <TextBlock Text="Kindling" Classes="Section" FontSize="{DynamicResource TextSize.20}" />
                         <TextBlock Text="An unofficial fork of SCSKiller (Shader Compilation Stutter Killer), maintained by dkflint723. Not affiliated with or endorsed by SCSKiller's author; official SCSKiller builds come only from the SCSKiller repository." Classes="Secondary" TextWrapping="Wrap" />

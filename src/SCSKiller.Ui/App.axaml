@@ -206,6 +206,13 @@
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
+            <!-- Kindling's mark, the flame of its app.ico (official SCSKiller's is the bolt): fixed colours in both themes, as the icon -->
+            <DrawingImage x:Key="KindlingFlame">
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#FF8A3D" Geometry="M128,230 C188,230 214,188 206,140 C200,104 176,90 170,60 C154,82 150,98 148,110 C136,80 116,56 120,24 C82,58 52,104 50,150 C48,194 78,230 128,230 Z" />
+                    <GeometryDrawing Brush="#FFD65A" Geometry="M128,214 C156,214 170,192 166,166 C162,144 148,134 142,114 C130,136 106,150 100,174 C94,196 106,214 128,214 Z" />
+                </DrawingGroup>
+            </DrawingImage>
             <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
             <Thickness x:Key="ButtonPadding">11,5,11,6</Thickness>
             <Thickness x:Key="TextControlBorderThemeThicknessFocused">1,1,1,2</Thickness>
