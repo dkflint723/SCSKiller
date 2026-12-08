@@ -8,6 +8,10 @@ An unofficial fork of SCSKiller: it compiles PC games' shader pipelines into the
 Kindling building a game's pipelines ahead of play so the driver's cache already holds them when the game asks.
 _Avoid_: warm, precompile, cache build
 
+**Driver verdict**:
+The GPU driver's own answer, for one pipeline the game created, of whether any cache already held it; where it has none, the create's time decides. A parked design term: Kindling doesn't use it yet (see `.scratch/driver-verdict/spec.md`).
+_Avoid_: cache count, driver stats
+
 **First launch**:
 The game's first launch after a complete compile; the launch a compile's coverage is judged on.
 _Avoid_: first run, test launch
