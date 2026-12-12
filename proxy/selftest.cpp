@@ -4199,7 +4199,24 @@ static std::string read_all(const std::wstring& path) {
 // done line, and its failed keys are every pipeline's. With the test hooks, under Z, the last graphics pipeline faults in
 // the driver (SCSKILLER_REPLAY_CRASH) and the last compute one hangs (SCSKILLER_REPLAY_HANG, a 10 s timeout): those two
 // alone are crashed (the done event names their keys) and in the failed keys, nothing counts as failed, the app under Z hits the rest as X's
-// does, and the warm exits 0. Under V a pipeline stuck only once beside the hang is replayed again and not skipped.
+// does, and the warm exits 0. Under V a pipeline stuck only once beside the hang is replayed again and not skipped. Under K
+// the replayer's worker is ended from outside while a pipeline is in flight: the warm fails and says so, with no done line.
+
+// Ends the process named exe whose parent has that name too: fossilize-replay's worker.
+static bool end_worker(const std::wstring& exe) {
+    HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    PROCESSENTRY32W e = {sizeof e};
+    std::map<DWORD, DWORD> parent;
+    for (BOOL ok = Process32FirstW(s, &e); ok; ok = Process32NextW(s, &e))
+        if (!_wcsicmp(e.szExeFile, exe.c_str())) parent[e.th32ProcessID] = e.th32ParentProcessID;
+    CloseHandle(s);
+    bool ended = false;
+    for (auto [pid, from] : parent)
+        if (parent.count(from))
+            if (HANDLE p = OpenProcess(PROCESS_TERMINATE, FALSE, pid)) ended |= TerminateProcess(p, 1) != 0, CloseHandle(p);
+    return ended;
+}
+
 static int vkwarm_parent(const std::wstring& a, const std::wstring& bin, const std::wstring& dir, const std::wstring& src) {
     namespace fs = std::filesystem;
     std::wstring lock = gpu_lock("selftest vkwarm");
@@ -4249,9 +4266,9 @@ static int vkwarm_parent(const std::wstring& a, const std::wstring& bin, const s
     printf("recorded %zu pipelines\n", pipelines.size());
     CHECK(!pipelines.empty());
 
-    struct Done { int code = -1; long long done = -1, total = -1, failed = -1, skipped = -1; bool stopped = false; std::string keys, crashed; };
+    struct Done { int code = -1; long long done = -1, total = -1, failed = -1, skipped = -1; bool stopped = false, ended = false; std::string keys, crashed, text; };
     // scskiller_warm --vulkan from its own work folder, its JSON lines to a file
-    auto warm = [&](const wchar_t* tag, bool stopped, const std::string& crash, int threads = 4, const std::string& hang = "", const std::string& wait = "") {
+    auto warm = [&](const wchar_t* tag, bool stopped, const std::string& crash, int threads = 4, const std::string& hang = "", const std::string& wait = "", bool end = false) {
         Done d;
         std::wstring work = dir + L"work_" + tag + L"\\", out = dir + L"warm_" + tag + L".txt";
         std::wstring event = L"Local\\SCSKiller.Stop.selftest" + stamp + tag;
@@ -4271,13 +4288,17 @@ static int vkwarm_parent(const std::wstring& a, const std::wstring& bin, const s
             CloseHandle(stop);
             return d;
         }
+        if (end) {  // once the worker is at the pipeline it waits on
+            for (int i = 0; i < 300 && GetFileAttributesW((dir + L"wait_" + tag).c_str()) == INVALID_FILE_ATTRIBUTES; ++i) Sleep(100);
+            d.ended = end_worker(name(tag));
+        }
         WaitForSingleObject(pi.hProcess, INFINITE);
         DWORD code = 1;
         GetExitCodeProcess(pi.hProcess, &code);
         CloseHandle(pi.hProcess), CloseHandle(pi.hThread), CloseHandle(f), CloseHandle(stop);
         env(L"SCSKILLER_REPLAY_CRASH", L""), env(L"SCSKILLER_REPLAY_HANG", L""), env(L"SCSKILLER_REPLAY_WAIT", L""), env(L"SCSKILLER_REPLAY_WAIT_ONCE", L"");
         d.code = (int)code;
-        std::string text = read_all(out);
+        const std::string text = d.text = read_all(out);
         size_t at = text.rfind("{\"event\":\"done\"");
         auto num = [&](const char* k) {
             size_t p = at == std::string::npos ? at : text.find(k, at);
@@ -4357,6 +4378,9 @@ static int vkwarm_parent(const std::wstring& a, const std::wstring& bin, const s
     Done v = warm(L"v", false, "", 4, hang.substr(24), wait.substr(24));
     SetEnvironmentVariableW(L"SCSKILLER_REPLAY_TIMEOUT_S", nullptr);
     bad += v.code != 0 || v.skipped != 0 || v.crashed != quoted(hang) || v.failed != 0 || v.done != v.total || v.keys != key(hang);
+
+    Done k = warm(L"k", false, "", 4, "", wait.substr(24), true);
+    bad += !k.ended || k.code != 1 || k.done != -1 || k.text.find("worker process ended early") == std::string::npos;
 #endif
     printf("vkwarm: %s\n", bad ? "FAILED" : "passed");
     return bad ? 1 : 0;

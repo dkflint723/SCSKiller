@@ -1418,6 +1418,8 @@ static int vulkan_warm(const Opts& o, const std::wstring& work, const std::wstri
         if (driver_gone(true)) return fail(L"The graphics driver changed or reset during the compile, compile again");
         refusals_seen = 0;
         stopped = WaitForSingleObject(stop, 0) == WAIT_OBJECT_0;
+        // ended from outside or while handling a crash: the replayer gives up on the rest, yet exits with 0
+        if (p.dirty_crashes && !stopped) return fail(L"The compile's worker process ended early (the PC may have run out of memory), compile again");
         Ids fresh;
         faulty_now(true, &fresh);
         if (alone) {
