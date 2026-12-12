@@ -4196,8 +4196,8 @@ static std::string read_all(const std::wstring& path) {
 // under a fresh exe name (X on 1 thread, W on 4), then the app under that name creates every row with fail-on-compile:
 // each plain graphics and compute row and the GPL rows must hit (ray tracing never does on NVIDIA, RayQuery rows are
 // shown). Then, under Y, the warm with its stop event set before it starts: it creates nothing, exits 0 with a stopped
-// done line, and its failed keys are every pipeline's. With the test hooks, under Z, the last graphics pipeline faults in
-// the driver (SCSKILLER_REPLAY_CRASH) and the last compute one hangs (SCSKILLER_REPLAY_HANG, a 10 s timeout): those two
+// done line, and its failed keys are every pipeline's. With the test hooks, under Z, the cold graphics control faults in
+// the driver (SCSKILLER_REPLAY_CRASH) and the cold compute one hangs (SCSKILLER_REPLAY_HANG, a 10 s timeout): those two
 // alone are crashed (the done event names their keys) and in the failed keys, nothing counts as failed, the app under Z hits the rest as X's
 // does, and the warm exits 0. Under V a pipeline stuck only once beside the hang is replayed again and not skipped. Under K
 // the replayer's worker is ended from outside while a pipeline is in flight: the warm fails and says so, with no done line.
@@ -4353,13 +4353,15 @@ static int vkwarm_parent(const std::wstring& a, const std::wstring& bin, const s
     bad += y.code != 0 || !y.stopped || y.keys.size() != 20 * pipelines.size();
 
 #ifdef SCSK_TEST_HOOKS
-    // the last graphics pipeline (the RayQuery FS row, after the GPL links) faults, the last compute one hangs: Fossilize's
-    // recovery leaves out more than those two, the next passes replay the rest
+    // the second graphics pipeline faults, the second compute one hangs: vkchild 9's cold controls, which the app never checks
+    // (the last ones are rows it does, without a DXC for the RayQuery rows). Fossilize's recovery leaves out more than those
+    // two, the next passes replay the rest
     std::string crash, hang;
+    int graphics = 0, compute = 0;
     for (auto& n : pipelines) {
         const unsigned long tag = strtoul(n.substr(0, 24).c_str(), nullptr, 16);
-        if (tag == 6) crash = n;
-        if (tag == 7) hang = n;
+        if (tag == 6 && ++graphics == 2) crash = n;
+        if (tag == 7 && ++compute == 2) hang = n;
     }
     CHECK(!crash.empty() && !hang.empty());
     SetEnvironmentVariableW(L"SCSKILLER_REPLAY_TIMEOUT_S", L"10");
@@ -4369,7 +4371,7 @@ static int vkwarm_parent(const std::wstring& a, const std::wstring& bin, const s
     bad += app(L"z");
 
     // under V the first compute pipeline is stuck too, but only in the first process: both are in flight at the timeout,
-    // and replayed alone only the last one hangs again
+    // and replayed alone only the second one hangs again
     std::string wait;
     for (auto& n : pipelines)
         if (wait.empty() && strtoul(n.substr(0, 24).c_str(), nullptr, 16) == 7) wait = n;
