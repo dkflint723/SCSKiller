@@ -94,12 +94,7 @@ public sealed class ReEngineReader(string dataDir, Func<string, byte[]?>? downlo
             using var paks = new Paks(dir, BothOrders(m));
             if (paks.Error != null) continue;
             var file = ModulusFile(game);
-            lock (Gate)
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                File.WriteAllText(file + ".tmp", Convert.ToHexString(m));
-                File.Move(file + ".tmp", file, overwrite: true);
-            }
+            lock (Gate) App.AppStore.WriteAtomic(file, System.Text.Encoding.ASCII.GetBytes(Convert.ToHexString(m)));
             return m;
         }
         return null;

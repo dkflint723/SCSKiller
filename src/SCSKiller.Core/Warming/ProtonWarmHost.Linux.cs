@@ -658,6 +658,8 @@ sealed class ProtonWarmHost : IWarmHost
                 if (Gui(name) is { } b) File.WriteAllBytes(to, b);
                 else File.Copy(Path.Combine(root, name), to);
             }
+            using var gate = new AppStore.PathGate(target);
+            if (Copied()) return Path.Combine(target, rel);   // another Core made it meanwhile and may be running from it
             if (Directory.Exists(target)) Directory.Delete(target, true);   // its content isn't its key's
             Directory.Move(temp, target);
         }

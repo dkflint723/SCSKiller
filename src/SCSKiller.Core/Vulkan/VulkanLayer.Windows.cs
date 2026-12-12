@@ -198,7 +198,7 @@ public static partial class VulkanLayer
         {
             using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(SettingsKey, writable: true))
                 if (key?.GetValueNames().FirstOrDefault(v => Same(v, file)) is { } name) key.DeleteValue(name, false);
-            File.Delete(file);
+            if (File.Exists(file)) File.Delete(file);   // Delete throws when its folder is gone
             return;
         }
         using var ms = new MemoryStream();

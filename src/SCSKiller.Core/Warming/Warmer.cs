@@ -488,6 +488,7 @@ sealed class WarmRun : IWarmRun
     static readonly TimeSpan CacheSampleInterval = TimeSpan.FromSeconds(5), ReportEvery = TimeSpan.FromMilliseconds(250), OutputHeldAfter = TimeSpan.FromSeconds(30);
     // The proxy gives up on an item after 60 s (a state object 60 s + 250 ms per collection it links) and counts it skipped,
     // so a live D3D warm moves at least that often. ponytail: fixed, a state object linking over 2,000 collections may exceed it
+    // A Vulkan warm gets three times as long: its replayer gives a hung pipeline 300 s and writes the driver cache before the done event
     static readonly TimeSpan StalledAfter = TimeSpan.FromSeconds(int.TryParse(Environment.GetEnvironmentVariable("SCSKILLER_TEST_STALLED_S"), out var s) ? s : 600);
     // Known state objects skipped in one compile before the retries lower the ray tracing threads too (a crash storm).
     const int MaxKnownSkips = 8;
@@ -585,8 +586,10 @@ sealed class WarmRun : IWarmRun
             var all = new Dictionary<string, string>(env ?? new Dictionary<string, string>()) { [StuckVariable] = stuckS.ToString() };
             if (band > 0) all["SCSKILLER_WARM_BAND_WORKERS"] = band.ToString();
             band = 0;
-            return host.Start(exe, args, all,
+            var p = host.Start(exe, args, all,
                 l => { stderr.Enqueue(l); while (stderr.Count > 200) stderr.TryDequeue(out _); log?.Report($"{game.Name}: compile: {l}"); });   // the tail only: restarts may be many
+            if (_paused) p.Suspend(true);   // paused since the last process ended
+            return p;
         }
         _p = Launch(from, 0, [], []);
         Completion = Task.Run(async () =>
@@ -645,7 +648,7 @@ sealed class WarmRun : IWarmRun
                 completed = from;
                 (last, done, error) = await WarmOutput.Pump(_p.Output, report, Growth, ReportEvery,
                     () => { _lastLine = true; if (lastPass || _stopping) _doneSeen.TrySetResult(); }, Whole, s => stage = host.HostPath(s), _p.Exited, OutputHeldAfter,
-                    o.Vulkan ? TimeSpan.Zero : StalledAfter, () => _paused || _stopping, () => Volatile.Read(ref _resumed), c => culprits.UnionWith(c), () => _lastLine = true, d => completed = d,
+                    o.Vulkan ? 3 * StalledAfter : StalledAfter, () => _paused || _stopping, () => Volatile.Read(ref _resumed), c => culprits.UnionWith(c), () => _lastLine = true, d => completed = d,
                     w => { _doneSeen.TrySetResult(); if (Whole(w) > Written) Interlocked.Exchange(ref _written, Whole(w)); });
                 if (error == Warmer.StalledError)
                 {
@@ -920,8 +923,8 @@ sealed class WarmRun : IWarmRun
     {
         lock (_lock)
         {
-            if (_paused || _stopping || _p.HasExited) return;
-            _p.Suspend(true);
+            if (_paused || _stopping || Completion.IsCompleted) return;
+            if (!_p.HasExited) _p.Suspend(true);   // else Launch suspends the next one
             _paused = true;
         }
     }

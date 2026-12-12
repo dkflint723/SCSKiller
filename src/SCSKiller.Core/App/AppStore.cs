@@ -600,7 +600,6 @@ public sealed class AppStore(string dataDir)
 
     /// <summary>Game id -> the stale key the user skipped (driver + game version).</summary>
     public Dictionary<string, string> LoadDismissed() => Load<Dictionary<string, string>>(Path.Combine(DataDir, "dismissed.json")) ?? [];
-    public void SaveDismissed(Dictionary<string, string> dismissed) => Save(Path.Combine(DataDir, "dismissed.json"), dismissed);
 
     /// <summary>Reads, changes and saves the skips under the file's gate, so a skip and the scan's rewrite (or the app and the
     /// CLI) at once both stay. <paramref name="change"/> returns null to leave the file as it is.</summary>
@@ -825,8 +824,9 @@ public sealed class AppStore(string dataDir)
     static void Save<T>(string path, T value) => WriteAtomic(path, JsonSerializer.SerializeToUtf8Bytes(value, Json));
 
     /// <summary>Replaces the file through a temp file next to it: a reader in another process (the app, the CLI, the
-    /// sign-in task) sees the old file or the new one, never half of one. <paramref name="ownerOnly"/> (off Windows): the
-    /// temp file is created with mode 0600 and synced before it replaces the file, so no other user can ever read it.</summary>
+    /// sign-in task) sees the old file or the new one, never half of one, and synced first, so a power cut doesn't leave an
+    /// empty one. <paramref name="ownerOnly"/> (off Windows): the temp file is created with mode 0600, so no other user can
+    /// ever read it.</summary>
     internal static void WriteAtomic(string path, byte[] bytes, bool ownerOnly = false)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -841,7 +841,12 @@ public sealed class AppStore(string dataDir)
             f.Write(bytes);
             f.Flush(flushToDisk: true);
         }
-        else File.WriteAllBytes(tmp, bytes);
+        else
+        {
+            using var f = File.Create(tmp);
+            f.Write(bytes);
+            f.Flush(flushToDisk: true);
+        }
         try { Retry(() => { File.Move(tmp, path, overwrite: true); return 0; }); }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
         KeyFiles.Forget(path);

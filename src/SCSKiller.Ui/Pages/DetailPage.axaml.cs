@@ -139,7 +139,12 @@ public sealed partial class DetailPage : UserControl, INavigable
             Content = new TextBlock { Text = DetailVm.RemoveAesKeyNote, TextWrapping = TextWrapping.Wrap },
         };
         if (await App.ShowAsync(dialog) != ContentDialogResult.Primary) return;
-        Host.Core.RemoveEncryptionKey(vm.Row.Id);
+        try { Host.Core.RemoveEncryptionKey(vm.Row.Id); }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            await App.ShowAsync(new ContentDialog { Title = "Couldn't remove the AES key", Content = ex.Message, CloseButtonText = "OK" });
+            return;
+        }
         vm.RefreshGame();
     }
 

@@ -41,12 +41,9 @@ public sealed class SoulsKeys(string dataDir, Func<string, byte[]?>? download = 
         return (lines.FirstOrDefault(l => l.StartsWith("exe ")), stored);
     }
 
-    static void Save(string file, string? exeLine, Dictionary<string, string> stored)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllLines(file + ".tmp", stored.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase).Select(p => $"{p.Key} {p.Value}").Prepend(exeLine).OfType<string>());
-        File.Move(file + ".tmp", file, overwrite: true);
-    }
+    static void Save(string file, string? exeLine, Dictionary<string, string> stored) =>
+        AppStore.WriteAtomic(file, Encoding.UTF8.GetBytes(string.Concat(stored.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(p => $"{p.Key} {p.Value}").Prepend(exeLine).OfType<string>().Select(l => l + Environment.NewLine))));
 
     /// <summary><see cref="Get(Game, IReadOnlyDictionary{string, string}, out List{string})"/>, then, archives left without a
     /// key, the title's <paramref name="uxm"/> section of the pinned download (null: never), each key stored only for the

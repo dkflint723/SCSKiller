@@ -31,12 +31,7 @@ public sealed class BlackSpaceKeys(string dataDir)
     {
         if (Parse(key) is not { } k || !opens(k)) return false;
         var file = KeyFile(game);
-        lock (Gate)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file + ".tmp", Convert.ToHexString(k));
-            File.Move(file + ".tmp", file, overwrite: true);
-        }
+        lock (Gate) AppStore.WriteAtomic(file, System.Text.Encoding.ASCII.GetBytes(Convert.ToHexString(k)));
         return true;
     }
 

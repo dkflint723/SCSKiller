@@ -283,9 +283,8 @@ public sealed class SnowdropReader(string dataDir) : IEngineReader
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllLines(path + ".tmp", [WalkHeader, .. walked.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => $"{k.Key}\t{k.Value}")]);
-            File.Move(path + ".tmp", path, overwrite: true);
+            App.AppStore.WriteAtomic(path, System.Text.Encoding.UTF8.GetBytes(string.Concat(walked.OrderBy(k => k.Key, StringComparer.Ordinal)
+                .Select(k => $"{k.Key}\t{k.Value}").Prepend(WalkHeader).Select(l => l + Environment.NewLine))));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // the next index walks everything again
     }

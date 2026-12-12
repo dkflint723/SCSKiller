@@ -98,6 +98,17 @@ All notable changes to the SCSKiller app and command line. Versions follow [Sema
 - On the command line: `scskiller key <game> --lookup [--page <file>]` and `scskiller key --import <file>`; `scan` waits
   for the lookups.
 
+### Fixes (Kindling, this unofficial build)
+
+- A power cut or PC crash right after a save no longer leaves a game's record, the settings or a recording empty.
+- Remove AES key, and Remove under the kept caches in Settings, no longer close the app when the removal fails.
+- A pause that comes while a compile restarts its process now holds the new process too.
+- A Vulkan compile in which nothing moves for 30 minutes ends with an error instead of holding up the queue.
+- On Linux, the app and the command line starting compiles at once after an update no longer delete each other's copy
+  of the compiler.
+- The app and the command line can save a game's archive keys at the same time.
+- Removing a Vulkan recorder works when its data folder is already gone.
+
 ## [1.4.10] - 2026-12-09
 
 **Fixed**

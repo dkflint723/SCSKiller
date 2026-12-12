@@ -101,6 +101,7 @@ public static partial class PsoDb
                 Span<byte> len = stackalloc byte[8];
                 BinaryPrimitives.WriteInt64LittleEndian(len, raw);
                 f.Write(len);
+                f.Flush(flushToDisk: true);   // the recording it was made from is deleted next
             }
             using (var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
             {

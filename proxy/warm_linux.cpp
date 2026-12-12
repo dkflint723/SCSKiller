@@ -481,10 +481,13 @@ static int vulkan_warm(const Opts& o, const std::string& work, const std::string
             const uint64_t done = std::min<uint64_t>(total, sum(&ExternalReplayer::TypeProgress::completed) + sum(&ExternalReplayer::TypeProgress::skipped) +
                                                                 sum(&ExternalReplayer::TypeProgress::cached));
             shown = std::max(shown, done);
+            // moves when the replayer does: done stands still while a later pass works, and the app ends a warm where nothing moves
+            const uint64_t moved = ((uint64_t)pass << 32) + sum(&ExternalReplayer::TypeProgress::parsed) + sum(&ExternalReplayer::TypeProgress::completed) +
+                                   sum(&ExternalReplayer::TypeProgress::skipped) + sum(&ExternalReplayer::TypeProgress::cached) + p.completed_modules;
             const double s = seconds();
             emit("{\"event\":\"progress\",\"done\":%" PRIu64 ",\"total\":%" PRIu64 ",\"failed\":%" PRIu64 ",\"driverSkipped\":%" PRIu64 ",\"invalid\":%" PRIu64
-                 ",\"unsupported\":%" PRIu64 ",\"rate\":%.1f}", shown, total, (uint64_t)(refused.size() + refusals_seen),
-                 (uint64_t)(confirmed.size() + suspects.size()) + faulty_now(false, nullptr), (uint64_t)invalid.size(), (uint64_t)unsupported.size(),
+                 ",\"unsupported\":%" PRIu64 ",\"work\":%" PRIu64 ",\"rate\":%.1f}", shown, total, (uint64_t)(refused.size() + refusals_seen),
+                 (uint64_t)(confirmed.size() + suspects.size()) + faulty_now(false, nullptr), (uint64_t)invalid.size(), (uint64_t)unsupported.size(), moved,
                  s > 0 ? shown / s : 0.0);
         }
         if (driver_gone(true)) return fail("The graphics driver changed or reset during the compile, compile again");

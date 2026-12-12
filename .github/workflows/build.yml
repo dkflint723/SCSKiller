@@ -1,4 +1,4 @@
-# Build and package on a clean Windows runner. The C# tests don't run in CI.
+# Build and package on a clean Windows runner. Upstream's C# tests don't run in CI; Kindling's checks do.
 # One file serves both repos. Private repo: PRs, workflow_dispatch, the nightly schedule (skipped when main didn't
 # change) and release tags (release.yml), every job on the runner the repository variable SCSK_RUNNER names (the team's
 # self-hosted Windows runner). Public repo: only pushed release tags build (release.yml), never a workflow_dispatch on
@@ -90,6 +90,9 @@ jobs:
 
       - name: Build
         run: dotnet build SCSKiller.slnx -c Release
+
+      - name: Kindling's checks
+        run: dotnet run --project tests/Kindling.Checks -c Release
 
       # No game key in what ships: the keys removed from CUE4Parse by hash, any other key-shaped constant unless reviewed
       # (tools/keyscan, build/keyscan/). Its self-test first: made-up keys in each form must fail it. Publish scans dist\

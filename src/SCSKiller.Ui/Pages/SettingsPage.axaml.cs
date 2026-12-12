@@ -157,7 +157,14 @@ public sealed partial class SettingsPage : UserControl
                 },
             });
             var remove = new Button { Content = "Remove", VerticalAlignment = VerticalAlignment.Center };
-            remove.Click += (_, _) => { Host.Core.DropKeptCache(g.Game.Id); rows.Children.Remove(row); Vm.Refresh(); };
+            remove.Click += async (_, _) =>
+            {
+                remove.IsEnabled = false;
+                try { await Task.Run(() => Host.Core.DropKeptCache(g.Game.Id)); }   // it reads the game again
+                catch (Exception e) { (Host.Core as ScsKiller)?.Log?.Report($"{g.Game.Name}: reading it after its kept cache went failed: {e.Message}"); }
+                rows.Children.Remove(row);
+                Vm.Refresh();
+            };
             Grid.SetColumn(remove, 1);
             row.Children.Add(remove);
             rows.Children.Add(row);
