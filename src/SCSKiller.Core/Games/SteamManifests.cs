@@ -157,9 +157,10 @@ static class SteamManifests
             && DriveKind(full) == 'l' && DriveKind(final) == 'l' && ownApp && owners.Count == 1 && unread.Count == 0;
         cut |= serverCut && !alone;
         if (!alone) foreach (var m in away) owners[m.App] = Math.Max(owners.GetValueOrDefault(m.App), m.Claim);
-        if (owners.Keys.Any(a => vac(a) == true)) return true;
+        var said = owners.Keys.Select(vac).ToList();   // kept: every answer looks at all of Steam's app list files
+        if (said.Contains(true)) return true;
         if (cut || unread.Count > 0 && (owners.Count == 0 && (inOwn || own.Count == 0) || unread.Any(a => a == 0 || vac(a) != false))) return null;
-        return owners.Keys.All(a => vac(a) == false) && (owners.Count < 2 || owners.Values.Where(c => c > 0).ToList() is [2]) ? false : null;
+        return said.All(v => v == false) && (owners.Count < 2 || owners.Values.Where(c => c > 0).ToList() is [2]) ? false : null;
     }
 
     // the proxy's drive_kind: 'l' a disk of this PC, 'n' a server's, '?' unsure
@@ -458,7 +459,7 @@ static class SteamManifests
             && libraries.All(l => l.Kids != null ? One(l.Kids, "path") is { Length: > 0 } : !Digits(l.Key) || l.Value.Length > 0);
     }
 
-    // null: it can't be read, or is over the proxy's cap
+    // null: it can't be read, or is over the proxy's cap. One leading BOM and NULs at the end are left out, as the proxy's vdf_root does
     static string? Text(string path)
     {
         try
@@ -467,7 +468,7 @@ static class SteamManifests
             if (f.Length > 1 << 20) return null;
             var b = new byte[f.Length];
             f.ReadExactly(b);
-            return Encoding.UTF8.GetString(b);
+            return Encoding.UTF8.GetString(b.AsSpan().StartsWith("\uFEFF"u8) ? b.AsSpan(3) : b).TrimEnd('\0');
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }

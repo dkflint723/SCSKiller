@@ -587,9 +587,10 @@ public static class UnrealRhi
             if (menuStamp != stamp) { menus.Clear(); menuStamp = stamp; }
             if (menus.TryGetValue(key, out var hit)) return hit;
         }
-        var apps = SteamSource.Apps(appinfo, new HashSet<uint> { id }, null, null, out var whole);
+        var partly = new SteamSource.UnreadShards();
+        var apps = SteamSource.Apps(appinfo, new HashSet<uint> { id }, null, null, out var whole, partly);
         var menu = LaunchMenu(apps?.GetValueOrDefault(id), game);
-        if (whole) lock (menus) if (menuStamp == stamp) menus[key] = menu;   // a failed read is tried again
+        if (apps != null && (whole || partly.Why != null && partly.Lasting)) lock (menus) if (menuStamp == stamp) menus[key] = menu;   // a failed read is tried again
         return menu;
     }
 

@@ -3637,15 +3637,6 @@ static void dd_keep(const Hash& k, ID3D12PipelineState* o) {
 static void dd_drop(std::unordered_map<Hash, Dd, HashH>::iterator it, std::vector<ID3D12PipelineState*>& out) {
     out.push_back(it->second.o), g_dd_obj.erase(it->second.o), g_ddlru.erase(it->second.at), g_dd.erase(it);
 }
-static void dd_flush() {
-    std::vector<ID3D12PipelineState*> v;
-    {
-        std::lock_guard l(g_ddmx);
-        v.reserve(g_dd.size());  // a throw here leaves every one kept, none dropped unreleased
-        while (!g_dd.empty()) dd_drop(g_dd.begin(), v);
-    }
-    for (auto* o : v) o->Release();  // outside the lock: a PSO's teardown is the driver's
-}
 
 // Under memory pressure the kept pipelines go and nothing is kept: at a commit limit NVIDIA's compiler ends the process
 // ("LLVM ERROR: out of memory"), and what dedupe keeps (593 MB measured at 4096 kept) brings that sooner. The headroom is
@@ -3754,7 +3745,7 @@ static void dd_private(void* o, REFGUID g) {
         if (!g_dd_obj.count(o)) return;
     }
     const bool was = g_dd_mode.exchange(0) != 0;
-    dd_flush();
+    dd_release_all();
     if (was) logf("dedupe: off, the game or a layer gave a pipeline private data");
 }
 static HRESULT STDMETHODCALLTYPE hk_setpd(ID3D12Object* o, REFGUID g, UINT n, const void* p) {
@@ -3829,7 +3820,7 @@ template <class F> static HRESULT dd_create(ID3D12Device* dev, const Writer& w, 
     drop.reserve(2);  // before our reference: this one, or the one evicted, goes in without an allocation
     ID3D12PipelineState* o = nullptr;
     if (FAILED(hr) || !*pp || FAILED(((IUnknown*)*pp)->QueryInterface(IID_PPV_ARGS(&o)))) return hr;
-    // outside g_ddmx: these take the loader lock, and a device create holding it waits for g_ddmx (dd_flush)
+    // outside g_ddmx: these take the loader lock, and a device create holding it waits for g_ddmx (dd_release_all)
     void** vt = *(void***)o;
     HMODULE m = nullptr;
     wchar_t name[MAX_PATH] = {};
@@ -7097,7 +7088,7 @@ static HRESULT device_created_in(HRESULT hr, IUnknown* adapter, D3D_FEATURE_LEVE
 extern "C" HRESULT WINAPI Proxy_D3D12CreateDevice(IUnknown* adapter, D3D_FEATURE_LEVEL fl, REFIID riid, void** pp) {
     if (!real_CreateDevice) return E_NOTIMPL;  // loaded as d3d11.dll
     ++(pp ? g_nd_creates : g_nd_probes);
-    if (pp) ours("D3D12CreateDevice", dd_flush);  // our refs keep a released device alive, and the runtime hands out a live device again
+    if (pp) ours("D3D12CreateDevice", dd_release_all);  // our refs keep a released device alive, and the runtime hands out a live device again
     static std::once_flag once;
     ours("D3D12CreateDevice", [] {
         std::call_once(once, [] {
@@ -7168,7 +7159,7 @@ static HRESULT STDMETHODCALLTYPE hk_factory_createdevice(ID3D12DeviceFactory* f,
     for (int i = 0, n = g_nfacvt.load(std::memory_order_acquire); i < n && !o; ++i)
         if (g_facvt[i].vt == vt) o = g_facvt[i].orig;
     if (!o) return E_FAIL;  // unreachable: only a vtable in the table points here
-    if (pp) ours("ID3D12DeviceFactory::CreateDevice", dd_flush);
+    if (pp) ours("ID3D12DeviceFactory::CreateDevice", dd_release_all);
     return device_created(o(f, adapter, fl, riid, pp), adapter, fl, pp);
 }
 static void hook_factory(IUnknown* unk) {

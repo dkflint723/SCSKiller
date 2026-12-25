@@ -2016,6 +2016,31 @@ static int admission_rules() {
         // any other refusal never waits
         CHECK(ms([&] { w = handover_wait("exe not as checked", due_for(self, born), same, 5000); }) < 100 && !strcmp(w, "exe not as checked"));
     }
+    // what never answers in time: a folder of the game's or Steam's own refuses, one only Steam's list names is passed over, and
+    // a check over the process's limit refuses with where it was
+    {
+        auto places = [](bool own, std::vector<PathText>& passed, PathText& where) {
+            auto p = std::make_shared<Places>();
+            p->add(L"C:\\answers", true, [](Places&) {});
+            p->add(L"D:\\silent", own, [](Places&) { Sleep(15000); });
+            return ask_places(p, passed, where);
+        };
+        const std::vector<PathText> silent{L"D:\\silent"};
+        std::vector<PathText> own_passed, listed_passed;
+        PathText own_where, listed_where;
+        const char *own = nullptr, *listed = "not asked";
+        std::thread asks([&] { own = places(true, own_passed, own_where), listed = places(false, listed_passed, listed_where); });
+        int pins = 0;
+        bool quick_ended = false, slow_ended = true, inlined = true;
+        const char* quick = vac_limited(std::make_shared<VacRun>(), []() -> const char* { return nullptr; }, [&] { ++pins; }, false, quick_ended, inlined);
+        const int quick_pins = pins;
+        const char* slow = vac_limited(std::make_shared<VacRun>(), []() -> const char* { vac_at("D:\\silent"), Sleep(15000); return nullptr; }, [&] { ++pins; }, false, slow_ended, inlined);
+        asks.join();
+        CHECK(own && !strcmp(own, "VAC: a folder of the game or of Steam didn't answer") && own_where == silent[0]);
+        CHECK(!listed && listed_passed == silent);
+        CHECK(!quick && quick_ended && !quick_pins);
+        CHECK(slow && !strcmp(slow, "VAC: a folder didn't answer in time: D:\\silent") && !slow_ended && !inlined && pins == 1);
+    }
     printf("admission OK\n");
     return 0;
 }

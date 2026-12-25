@@ -440,9 +440,9 @@ public sealed partial class SteamSource(string? steamRoot = null) : IGameSource,
 
     /// <summary>The appinfo object (common, config...) of the given app ids (null: all) from appinfo.vdf (binary KeyValues, v28 or v29),
     /// streamed: other apps are skipped by their size, or from the shards beside it (<see cref="ShardDir"/>) unless it is
-    /// <see cref="LegacyNewer"/>. Null when neither is there or understood, or when the shards' folder is there and they don't
-    /// all read; an app that is absent, after damage in the list, or whose entry doesn't parse is just missing from the result.</summary>
-    public static Dictionary<uint, Dictionary<string, object>>? Apps(string path, IReadOnlySet<uint>? ids) => Apps(path, ids, null, null, out _);
+    /// <see cref="LegacyNewer"/>. Null when neither is there or understood; an app that is absent, after damage in the list, in a
+    /// shard that can't be read, or whose entry doesn't parse is just missing from the result.</summary>
+    public static Dictionary<uint, Dictionary<string, object>>? Apps(string path, IReadOnlySet<uint>? ids) => Apps(path, ids, null, null, out _, new());
 
     // an appinfo.vdf entry's least size (its 60-byte head and the KeyValues' end) and the caps, as the proxy's vac_of
     const uint MinEntry = 61, MaxEntry = 16 << 20, MaxKeys = 1 << 24, MaxKeyTable = 64 << 20;

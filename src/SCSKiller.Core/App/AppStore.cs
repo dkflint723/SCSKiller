@@ -622,7 +622,8 @@ public sealed class AppStore(string dataDir)
     /// they don't say what the user chose, and <see cref="Settings.LeftOutFolders"/> may miss some.</summary>
     public bool SettingsFellBack { get; private set; }
 
-    /// <summary>The last <see cref="LoadSettings"/> gave every left-out folder the user chose, also from a damaged settings.json.</summary>
+    /// <summary>The last <see cref="LoadSettings"/> gave every left-out folder the user chose, also from a damaged settings.json,
+    /// or settings were saved since: what a restart would then read.</summary>
     public bool LeftOutKnown { get; private set; }
 
     public bool SettingsWereUnreadable
@@ -634,7 +635,11 @@ public sealed class AppStore(string dataDir)
         }
     }
 
-    public void SaveSettings(Settings s) => Save(Path.Combine(DataDir, "settings.json"), s);
+    public void SaveSettings(Settings s)
+    {
+        Save(Path.Combine(DataDir, "settings.json"), s);
+        LeftOutKnown = true;
+    }
 
     /// <summary>fork.json (<see cref="ForkSettings"/>): this unofficial build's own, which an official build never reads or rewrites.</summary>
     public ForkSettings LoadFork() => Load<ForkSettings>(Path.Combine(DataDir, ForkBuild.SettingsFile)) ?? new();

@@ -2433,14 +2433,14 @@ public sealed partial class UnrealReader(string? dataDir = null) : IEngineReader
 
     /// <summary>A .utoc header CUE4Parse can be handed: it sizes its arrays by the header's counts before reading them (the
     /// compression method names on the stack).</summary>
-    static bool Sane(string utoc)
+    internal static bool Sane(string utoc)
     {
         var h = TocHeader(utoc);
         var length = new FileInfo(utoc).Length;
         long U(int o) => BitConverter.ToUInt32(h, o);
-        // FIoStoreTocHeader: entries (a 12-byte id and a 10-byte offset each), compressed blocks, method names, directory
+        // FIoStoreTocHeader: its own size, entries (a 12-byte id and a 10-byte offset each), compressed blocks, method names, directory
         // index, perfect hash seeds and chunks without one (4 bytes each)
-        return U(24) * 22 <= length && U(28) * Math.Max(U(32), 1) <= length && U(32) <= 64 && U(36) <= 16 && U(40) <= 256
+        return U(20) <= length && U(24) * 22 <= length && U(28) * Math.Max(U(32), 1) <= length && U(32) <= 64 && U(36) <= 16 && U(40) <= 256
             && U(48) <= length && U(84) * 4 <= length && U(96) * 4 <= length;
     }
 
