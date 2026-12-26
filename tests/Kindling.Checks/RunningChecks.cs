@@ -102,7 +102,13 @@ static class RunningChecks
         finally
         {
             Busy.Scope = scope;
-            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+            // the app's work after a first poll or a game's exit runs on in the background: it may hold the folder, or make it again
+            for (var i = 0; i < 50 && Directory.Exists(dir); i++)
+            {
+                try { Directory.Delete(dir, recursive: true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                Thread.Sleep(100);
+            }
         }
     }
 }

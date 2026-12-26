@@ -2771,8 +2771,9 @@ public sealed partial class ScsKiller : IScsKiller
     /// <summary>The game page's coverage ring, one measure in every state: <see cref="Coverage"/> (1 when the stage sets
     /// aren't counted) times the plan's items the last warm left in the cache (less the ones the driver refused, that crash it
     /// or that it skipped for hanging it, the D3D11 ones SCSKiller can't build yet, the Vulkan ones whose shaders fail validation)
-    /// over the plan's items less those that need a feature the GPU lacks: the last compile's own result. Pipelines new since it
-    /// (<see cref="NewShaders.Count"/>) are the status's line, never a lower ring. Floored; null without a plan, when the compile doesn't serve the game or when the GPU supports none of the plan.</summary>
+    /// over the plan's items less those that need a feature the GPU lacks, times the plan's share of what it had with nothing left
+    /// out for the cache budget (<see cref="PlanStats.CacheBudgetLeftOut"/>): the last compile's own result. Pipelines new since it
+    /// (<see cref="NewShaders.Count"/>) are the status's line, never a lower ring. Floored; null without a plan, for one of recorded pipelines only (<see cref="OnlyRecorded"/>), when the compile doesn't serve the game or when the GPU supports none of the plan.</summary>
     public static int? ShownPercent(GameState s)
     {
         if (s.CompileUnreached || s.Plan is not { } p || PlanItems(p) is not { } n || n <= 0 || OnlyRecorded(s)) return null;
@@ -2780,15 +2781,16 @@ public sealed partial class ScsKiller : IScsKiller
         n -= s.LastWarmUnsupported ?? 0;
         if (n <= 0) return null;
         var cached = Math.Max(0, n - (Rejected(s.LastWarmFailed, s.LastWarmCrashed) ?? 0) - (s.LastWarmDriverSkipped ?? 0) - (s.LastWarmUnbuilt ?? 0) - (s.LastWarmInvalid ?? 0));
-        return Math.Min((int)(covered * (Int128)100 * cached / ((Int128)sets * n)), p.UnreadLibraries > 0 ? 99 : 100);
+        var planned = PlanItems(p)!.Value - p.Variants;   // what's left out is counted once, not per texture filtering setting
+        return Math.Min((int)(covered * (Int128)100 * cached * planned / ((Int128)sets * n * (planned + (p.CacheBudgetLeftOut ?? 0)))), p.UnreadLibraries > 0 ? 99 : 100);
     }
 
     /// <summary>A plan of a game that may run on either API whose DirectX 12 side has nothing to compile (no recording, no
     /// root signature): its stage sets are all left out, so its coverage and API are its DirectX 11 compile's.</summary>
     public static bool Only11(PlanStats? p) => p is { D3D11Shaders: > 0, Recorded: 0, Generated: 0, MiddlewareItems: 0, Variants: 0 };
 
-    /// <summary>Any plan of a packed DirectX 11 game: what recorded sessions created.</summary>
-    public static bool OnlyRecorded(GameState s) => CarvedReader.Recorded11(s.Engine) && s.Plan != null;
+    /// <summary>Any plan of a packed DirectX 11 game, or one that pairs no shaders from the game files (<see cref="PlanStats.RecordedOnly"/>) and has no DirectX 11 ones: what recorded sessions created.</summary>
+    public static bool OnlyRecorded(GameState s) => s.Plan is { } p && (CarvedReader.Recorded11(s.Engine) || p is { RecordedOnly: true, Recorded: > 0, D3D11Shaders: 0 });
 
     /// <summary>The game page shows the plan's coverage: never for a Not supported game, which no compile will use, unless
     /// its cache compiled before the verdict is still there.</summary>

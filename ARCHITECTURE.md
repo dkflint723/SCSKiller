@@ -98,7 +98,8 @@ limits and quotas. The client side of every exchange is in Core's *Community* an
 7. **Warm.** `scskiller_warm.exe` replays `work\` under the game's exe name, then `work\` is deleted. A complete warm
    writes `scskiller.warmed`. One the driver rejected more than `PartlyCompiledShare` (10%) of is partly compiled
    (`ScsKiller.IsPartlyCompiled`). The ring is one measure in every state (`ScsKiller.ShownPercent`): stage-set coverage
-   times the plan's items in the cache, over the plan's items plus pipelines recorded since. A compile
+   times the plan's items in the cache, over the plan's items plus those left out for the cache budget; a plan of
+   recorded pipelines only shows no percent. A compile
    that throws keeps its stage and exception in `compile-error.log`. The last warm's logs stay in `warm-last.log`. A
    complete warm adds what it created to `compiled.keys`, and a later one leaves those items out of `work\` unless
    `ScsKiller.FullReplayReason` says the cache may not hold them (another driver, a changed game or exe, a launch that

@@ -294,7 +294,7 @@ public sealed record PlanStats(long Recorded, long Generated, long SynthesizedTe
     long D3D11Draws = 0,          // of D3D11Shaders, the vertex stages drawn with a recorded layout ('3' items, Draws11)
     long Variants = 0,            // PSOs compiled again at other texture filtering settings (Planning.SamplerVariants): a warm item each, never counted as pipelines
     long? CacheBudgetLeftOut = null, // per-stage plans where state is in the cache key (AMD, Intel): cover PSOs left out to stay under PlanBuilder.CacheBudgetOf; NVIDIA on Linux: generated PSOs past VendorCaps.WarmCacheBudget; Vulkan plans under VendorCaps.VulkanCacheCap: pipelines past it, charged with what they are created from; null = another vendor, or a plan from before the budget
-    bool RecordedOnly = false,    // the full plan was over its budget (Planner.Build): only the recorded pipelines and the packs' are planned
+    bool RecordedOnly = false,    // the full plan was over its budget, or the game's files hold no shaders to pair (Planner.Build): only the recorded pipelines, the packs' and the DirectX 11 shaders are planned
     string? MaxShaderModel = null, // the newest DXIL shader model of the shaders the plan compiles ("6.6"); null = none, or a plan from before this was kept
     long DescriptorHeap = 0,      // Vulkan plans the game reads under another app name (NVIDIA on Linux): pipelines using descriptor heaps, in LeftOut (misses: the driver serves them from the game's own cache file alone)
     long? FromDownload = null,   // Vulkan plans: of Recorded, the pipelines read from Valve's download (FozOrigin.SteamDownload), the rest from play on this PC; null = another platform, or a plan from before this was counted

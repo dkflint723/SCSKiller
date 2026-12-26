@@ -49,6 +49,11 @@ All notable changes to the SCSKiller app and command line. Versions follow [Sema
   sends it (only official SCSKiller releases do), and an official install's answer stays as it was.
 - Kindling no longer pops up "Enjoying Kindling?" to ask for Patreon support. About still links to SCSKiller's Patreon,
   and an official install's answer to its own popup stays as it was.
+- A game compiled from its recording alone, because its full plan was too big or its files can't be read, says
+  "recorded only" instead of 100% covered.
+- A game's coverage counts the pipelines left out for its compile size limit, or for what the driver's shader cache
+  holds, so it's below 100% while some are left out.
+- The before and after report no longer calls a game already smooth when the second run stuttered.
 
 ### Name (Kindling, this unofficial build)
 

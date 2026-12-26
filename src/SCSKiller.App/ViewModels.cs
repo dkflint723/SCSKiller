@@ -1198,7 +1198,7 @@ public sealed class DetailVm(string id) : Bindable
     long FromPlay => P is { } p ? p.Recorded - (p.FromDownload ?? 0) - (p.FromCommunity ?? 0) : 0;
     string FromPlayLabel => P?.FromDownload == null ? "Recorded pipelines" : "From your play";   // a plan from before the split was counted
     // the recording as of its last import, which a plan built before that session doesn't count yet
-    long Recorded => ScsKiller.OnlyRecorded(s) && P is { D3D11Shaders: > 0 } p ? p.D3D11Shaders : s.RecordedPipelines ?? FromPlay;
+    long Recorded => SCSKiller.Core.Carved.CarvedReader.Recorded11(s.Engine) && P is { D3D11Shaders: > 0 } p ? p.D3D11Shaders : s.RecordedPipelines ?? FromPlay;
 
     /// <summary>The recorded row's label: whose recordings the plan's recorded pipelines come from.</summary>
     string RecordingSource

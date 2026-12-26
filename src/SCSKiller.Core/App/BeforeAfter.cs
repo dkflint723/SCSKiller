@@ -8,7 +8,7 @@ public static partial class BeforeAfter
     /// <summary>Play a run needs to count; the countdown asks for <see cref="BeforeAfterRecord.Minutes"/>.</summary>
     public static readonly TimeSpan MinPlay = TimeSpan.FromMinutes(3);
 
-    /// <summary>With fewer shader stutters than this in the before run, the game was already smooth.</summary>
+    /// <summary>With fewer shader stutters than this in both runs, the game was already smooth.</summary>
     public const int SmoothStutters = 3;
 
     // Every user-facing line of the report and the share text
@@ -79,7 +79,7 @@ public static partial class BeforeAfter
         if (before.FrameGen is { } fb && after.FrameGen is { } fa)   // a run whose module loaded but whose frames can't tell says nothing
             notes.Add(fb == fa ? F(FrameGenBoth, fb ? "on" : "off") : F(FrameGenOne, fb ? "before" : "after"));
         return new Comparison(b, a, Math.Abs(b.PlaySeconds - a.PlaySeconds) > 0.1 * Math.Min(b.PlaySeconds, a.PlaySeconds),
-            !dx11 && b.ShaderStutters < SmoothStutters, notes, dx11);
+            !dx11 && b.ShaderStutters < SmoothStutters && a.ShaderStutters < SmoothStutters, notes, dx11);
     }
 
     /// <summary>Each run's play in whole minutes, as the card's footer and the share text name them.</summary>
