@@ -21,7 +21,8 @@ namespace SCSKiller.Core.Warming;
 /// threads its memory budget lets run now; 0 from a warm that doesn't say.
 /// <paramref name="DriverSkipped"/> (progress, retry and done, counted like Failed): <see cref="WarmResult.DriverSkipped"/>.
 /// <paramref name="Invalid"/> (progress and done, the process's own): <see cref="WarmResult.Invalid"/>.
-/// <paramref name="Unsupported"/> (progress and done, the process's own): <see cref="WarmResult.Unsupported"/>.
+/// <paramref name="Unsupported"/> (progress, retry and done, counted like Failed,
+/// but a Vulkan warm's processes each count the whole archive): <see cref="WarmResult.Unsupported"/>.
 /// <paramref name="Known"/> (retry and done, counted like DriverSkipped): <see cref="WarmResult.Known"/>. <paramref name="Culprits"/>
 /// (retry, done and error): the record keys of the process's own items skipped for hanging or faulting the driver (--known-keys
 /// on this driver from then on). <paramref name="Front"/> (retry): the process ended while it created the recording's first
@@ -629,6 +630,8 @@ sealed class WarmRun : IWarmRun
                 return growth;
             }
             long carried = 0, carriedSkips = 0, carriedKnown = 0;   // failures and skips the earlier processes counted (before their retry point, or in earlier passes)
+            long carriedUnsupported = 0;   // ...and of those created, the ones this GPU can't use
+            long Carry(WarmEvent e) => o.Vulkan ? 0 : e.Unsupported;
             var culprits = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var unnamed = false;   // a process died: what it didn't create is in no failed-keys file
             var lastCarried = false;   // the last process's failures are in carried already
@@ -656,7 +659,7 @@ sealed class WarmRun : IWarmRun
             {
                 var passNote = passes == null ? null : passes.IsFast(pass) ? "careful compile: the plan's other pipelines at full speed"
                     : $"careful compile: recorded pipelines, pass {passes.Number(pass)} of {passes.CarefulCount}";
-                var report = progress == null ? null : new Adjusted(progress, carried, carriedSkips, note, noteTill, passNote, passes?.Total);
+                var report = progress == null ? null : new Adjusted(progress, carried, carriedSkips, carriedUnsupported, note, noteTill, passNote, passes?.Total);
                 var lastPass = passes == null || pass == passes.Count - 1;
                 stage = null;   // this process's, never an earlier one's
                 completed = from;
@@ -673,7 +676,7 @@ sealed class WarmRun : IWarmRun
                 code = await _p.Exited;
                 var end = await host.AfterProcess(n => progress?.Report(new WarmProgress(Whole(last?.Done ?? from), passes?.Total ?? total,
                     carried + (last?.Failed ?? 0), 0, Growth(), Note: n, DriverSkipped: carriedSkips + (last?.DriverSkipped ?? 0), Invalid: last?.Invalid ?? 0,
-                    Unsupported: last?.Unsupported ?? 0, Unbuilt: Math.Min(last?.Unbuilt ?? 0, last?.Failed ?? 0))));
+                    Unsupported: carriedUnsupported + (last?.Unsupported ?? 0), Unbuilt: Math.Min(last?.Unbuilt ?? 0, last?.Failed ?? 0))));
                 added.UnionWith(end.Added);
                 lastCarried = false;
                 crashed.UnionWith(done?.Crashed ?? []);
@@ -706,6 +709,7 @@ sealed class WarmRun : IWarmRun
                     {
                         if (_stopping) break;
                         (carried, carriedSkips, carriedKnown, lastCarried, note) = (carried + segment.Failed, carriedSkips + segment.DriverSkipped, carriedKnown + segment.Known, true, null);
+                        carriedUnsupported += Carry(segment);
                         (passed, passedOver) = (passed + segment.Done - from, passedOver + Math.Max(0, segment.PassedOver));
                         _doneSeen = new(TaskCreationOptions.RunContinuationsAsynchronously);   // the stopped one's was no final done
                         _p = Launch(segment.Done, rt, skip, []);
@@ -715,6 +719,7 @@ sealed class WarmRun : IWarmRun
                 if (error == null && code == 0 && done is { Event: "done", Stopped: false } && !lastPass)
                 {
                     (carried, carriedSkips, carriedKnown, lastCarried) = (carried + done.Failed, carriedSkips + done.DriverSkipped, carriedKnown + done.Known, true);
+                    carriedUnsupported += Carry(done);
                     lock (_lock)
                     {
                         if (_stopping) { betweenPasses = true; break; }
@@ -727,14 +732,16 @@ sealed class WarmRun : IWarmRun
                 }
                 if (done is { Event: "retry", Front: true }) noFront |= done.Reason != "memory" || ++frontStops > 1;
                 var am = Array.IndexOf(extra ?? [], "--aftermath");
-                if (am >= 0 && !_stopping && _ended == null && (error != null || done is { Event: "retry", Reason: "died", Isolate: null, Skip: null, Front: false }) && (last?.Done ?? from) <= from)
+                if (am >= 0 && _ended == null && (error != null || done is { Event: "retry", Reason: "died", Isolate: null, Skip: null, Front: false }) && (last?.Done ?? from) <= from)
                 {
-                    log?.Report($"{game.Name}: the compile stopped while starting NVIDIA Aftermath ({error ?? "the warm process died"}): compiling without it");
                     lock (_lock)
                     {
+                        if (_stopping) { (last, error, betweenPasses) = (null, null, true); break; }   // a stop while it loaded: this process created nothing
+                        log?.Report($"{game.Name}: the compile stopped while starting NVIDIA Aftermath ({error ?? "the warm process died"}): compiling without it");
                         (extra, dropped, error) = ([.. extra![..am], .. extra[(am + 4)..]], true, null);   // AftermathArgs: the option, its DLL, --aftermath-init, its values
                         // what ran before filled the Aftermath key only: the plain key starts from the first item
                         (pass, n, carried, carriedSkips, carriedKnown, lastCarried, removals, knownSkips, note, created, passed, passedOver, crashers) = (0, 0, 0, 0, 0, false, 0, 0, null, false, 0, 0, 0);
+                        carriedUnsupported = 0;
                         skip.Clear();
                         _p = Launch(0, 0, skip, []);
                     }
@@ -742,6 +749,7 @@ sealed class WarmRun : IWarmRun
                 }
                 if (done is not { Event: "retry" } r || error != null) break;
                 (carried, carriedSkips, carriedKnown, lastCarried) = (carried + r.Failed, carriedSkips + r.DriverSkipped, carriedKnown + r.Known, true);
+                carriedUnsupported += Carry(r);
                 // no item was tried: nothing is blamed and no bound counts it, as it can't happen twice. A memory stop goes the usual way
                 if (r.Front && r.Reason != "memory")
                 {
@@ -828,7 +836,7 @@ sealed class WarmRun : IWarmRun
                         log?.Report($"{game.Name}: compile: the pipelines that hung on many threads compiled alone, so each gets {stuckS} s from now");
                     }
                     noteTill = removed || hung || freed ? Whole(r.From) : long.MaxValue;
-                    progress?.Report(new WarmProgress(Whole(r.Done), passes?.Total ?? r.Total, carried, 0, Growth(), Note: note, DriverSkipped: carriedSkips));
+                    progress?.Report(new WarmProgress(Whole(r.Done), passes?.Total ?? r.Total, carried, 0, Growth(), Note: note, DriverSkipped: carriedSkips, Unsupported: carriedUnsupported));
                     _p = Launch(r.From, rtThreads, skip, removed || hung || aloneFirst ? r.Isolate ?? [] : []);
                 }
             }
@@ -841,6 +849,7 @@ sealed class WarmRun : IWarmRun
             var failed = carried + (lastCarried ? 0 : last?.Failed ?? 0);
             var skips = carriedSkips + (lastCarried ? 0 : last?.DriverSkipped ?? 0);
             var known = carriedKnown + (lastCarried || _ended != null ? 0 : done?.Known ?? 0);
+            var unsupported = carriedUnsupported + (lastCarried && !o.Vulkan ? 0 : last?.Unsupported ?? 0);
             if (diedAlone.Count > 0)
             {
                 try { culprits.UnionWith(WarmPasses.KeysOf(workDir, diedAlone)); }
@@ -869,6 +878,8 @@ sealed class WarmRun : IWarmRun
                         _ => finished is { } x ? (x.From, x.Failed, x.Skipped) : (from, 0, 0),
                     };
                 (reached, failed, skips) = (at, carried + f, carriedSkips + s);
+                // the last process's go when nothing of it is kept, or no last line says which are below the resume point
+                if (!o.Vulkan && (at == from || done == null)) unsupported -= last?.Unsupported ?? 0;
             }
             if (outcome == WarmOutcome.Failed)
             {
@@ -881,7 +892,7 @@ sealed class WarmRun : IWarmRun
                 Path.Combine(stage ?? Path.Combine(workDir, "stage"), "scskiller.log"), outcome == WarmOutcome.Failed ? _host.Explain(error) : null,
                 Crashed: crashed.Count > 0 ? crashed : null, DriverSkipped: skips, Resumable: resumable && outcome == WarmOutcome.Failed,
                 AftermathDropped: dropped, CacheKeysAdded: added.Count > 0 ? added : null, Full: outcome == WarmOutcome.Completed ? full : null,
-                Invalid: last?.Invalid ?? 0, Unsupported: last?.Unsupported ?? 0, D3DSCacheNoFlush: done is { Event: "done", NoFlush: true }, Cached: cached,
+                Invalid: last?.Invalid ?? 0, Unsupported: unsupported, D3DSCacheNoFlush: done is { Event: "done", NoFlush: true }, Cached: cached,
                 Known: Math.Min(known, skips), Culprits: culprits.Count > 0 ? culprits : null, Unnamed: unnamed || _ended != null || unclean, Unclean: (unclean && _ended == null || _ended == Warmer.StalledError) && !_stopping, DiedAt: diedAt, DiedUnnamed: unnamed,   // each Linux Vulkan process replays the whole archive: the last one's count is the run's
                 Stderr: outcome == WarmOutcome.Failed && !stderr.IsEmpty ? [.. stderr.TakeLast(20)] : null, WithoutFront: withoutFront);
         }
@@ -941,10 +952,10 @@ sealed class WarmRun : IWarmRun
 
     /// <summary>A later process's progress, as the whole warm's: its failures and skips plus the earlier ones', with the retry
     /// or pass note; a careful warm's total is every pass's items.</summary>
-    sealed class Adjusted(IProgress<WarmProgress> inner, long carried, long carriedSkips, string? note, long noteTill, string? passNote, long? total) : IProgress<WarmProgress>
+    sealed class Adjusted(IProgress<WarmProgress> inner, long carried, long carriedSkips, long carriedUnsupported, string? note, long noteTill, string? passNote, long? total) : IProgress<WarmProgress>
     {
         public void Report(WarmProgress p) => inner.Report(p with { Total = total ?? p.Total, Failed = p.Failed + carried, DriverSkipped = p.DriverSkipped + carriedSkips,
-            Note = note != null && p.Done <= noteTill ? note : passNote });
+            Unsupported = p.Unsupported + carriedUnsupported, Note = note != null && p.Done <= noteTill ? note : passNote });
     }
 
     public void Pause()

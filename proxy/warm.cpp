@@ -33,9 +33,9 @@
 // game's DXVK d3d11.dll, staged next to the exe, so the D3D11 items compile through it into the Vulkan cache the game
 // reads (ARCHITECTURE.md "DXVK"). --aftermath (hex values, as the game passes them): the child starts NVIDIA Aftermath
 // as the game does, crash dumps (apis 0: none) before its device and DX12_Initialize on it, since with crash dumps on its
-// GenerateShaderDebugInfo (0x8) puts every pipeline under another driver cache key; if that fails it says why on stderr
-// and compiles without it. --out, --err: stdout and stderr go to these files (created anew), for a caller that can't read
-// this process's output (Proton's launcher drops it), and --out's last line is {"event":"exit","code":N}. --stop-file:
+// GenerateShaderDebugInfo (0x8) puts every pipeline under another driver cache key; if that fails it ends with an error
+// event (the app then starts the compile over without it). --out, --err: stdout and stderr go to these files (created
+// anew), for a caller that can't read this process's output (Proton's launcher drops it), and --out's last line is {"event":"exit","code":N}. --stop-file:
 // once it exists the child stops as on the stop event. --alive-file: once its write time has stayed the same for
 // --alive-turns of the 100 ms turns below (a caller that died stops touching it), the child stops. It is ended only if it
 // hasn't printed its last line SCSKILLER_WARM_EXIT_S after that: a stopping replay abandons a call stuck for 2 s, so by
@@ -965,7 +965,7 @@ static int child(DWORD parent_pid, const Opts& o) {
     auto skipped = (void(WINAPI*)(uint64_t*))proc("SCSKiller_Skipped");
     auto hung = (BOOL(WINAPI*)(const char**))proc("SCSKiller_Hung");
     auto passed_over = (uint64_t(WINAPI*)(uint64_t))proc("SCSKiller_PassedOver");  // -1 below: a proxy without it
-    auto unsupported = (uint64_t(WINAPI*)())proc("SCSKiller_Unsupported");  // optional: then 0
+    auto unsupported = (uint64_t(WINAPI*)(uint64_t))proc("SCSKiller_Unsupported");  // optional: then 0
     auto unbuilt = (uint64_t(WINAPI*)())proc("SCSKiller_Unbuilt");  // optional: then 0
     auto items12 = (uint64_t(WINAPI*)())proc("SCSKiller_D3D12Items");
     auto start11 = (void(WINAPI*)(LUID))proc("SCSKiller_StartWarm11");
@@ -1052,8 +1052,9 @@ static int child(DWORD parent_pid, const Opts& o) {
 
     if (!o.aftermath.empty() && dev) {
         if (am_why.empty()) am_why = aftermath_init(o, dev);
-        if (am_why.empty()) err_printf(L"NVIDIA Aftermath started as the game starts it (version 0x%x, feature flags 0x%x)\n", o.am[0], o.am[1]);
-        else err_printf(L"NVIDIA Aftermath: %ls, compiling without it\n", am_why.c_str());
+        // an error, not a plain compile: the app starts over without --aftermath and knows the plain key is what got filled
+        if (!am_why.empty()) return ended(fail(L"NVIDIA Aftermath: " + am_why));
+        err_printf(L"NVIDIA Aftermath started as the game starts it (version 0x%x, feature flags 0x%x)\n", o.am[0], o.am[1]);
     }
 
     uint64_t p[4];  // done, total, failed, finished
@@ -1092,7 +1093,7 @@ static int child(DWORD parent_pid, const Opts& o) {
         if (workers) workers(w);
         skipped(s);
         emit("{\"event\":\"progress\",\"done\":%llu,\"total\":%llu,\"failed\":%llu,\"driverSkipped\":%llu,\"rate\":%.1f,\"workers\":%u,\"threads\":%u,\"work\":%llu,\"unsupported\":%llu,\"cached\":%llu,\"unbuilt\":%llu}",
-             p[0], p[1], p[2], s[0], (p[0] - first) * 1000.0 / (now - t0), w[0], w[1], work ? work() : 0ull, unsupported ? unsupported() : 0ull,
+             p[0], p[1], p[2], s[0], (p[0] - first) * 1000.0 / (now - t0), w[0], w[1], work ? work() : 0ull, unsupported ? unsupported(~0ull) : 0ull,
              cached ? cached() : 0ull, unbuilt ? unbuilt() : 0ull);
     }
     g_ds_noflush = false;  // d3dscache's checkpoints from here on, its last at exit too, reach the disk
@@ -1114,15 +1115,16 @@ static int child(DWORD parent_pid, const Opts& o) {
         uint64_t below[3] = {0, 0, 0};  // failed, skipped, known
         const uint64_t marked = g_marked, kept = finished && marked > first ? finished(marked, below) : first;
         err_printf(L"the driver wrote the items up to %llu: the next compile goes on from there\n", kept);
-        emit("{\"event\":\"done\",\"done\":%llu,\"total\":%llu,\"failed\":%llu,\"driverSkipped\":%llu,\"seconds\":%.1f,\"stopped\":true,\"crashed\":[%s],\"noflush\":false,\"passedOver\":%lld,\"known\":%llu}",
-             kept, p[1], below[0], below[1], (GetTickCount64() - t0) / 1000.0, crashed, passed_over ? (long long)passed_over(kept) : 0ll, below[2]);
+        emit("{\"event\":\"done\",\"done\":%llu,\"total\":%llu,\"failed\":%llu,\"driverSkipped\":%llu,\"seconds\":%.1f,\"stopped\":true,\"crashed\":[%s],\"noflush\":false,\"passedOver\":%lld,\"known\":%llu,\"unsupported\":%llu}",
+             kept, p[1], below[0], below[1], (GetTickCount64() - t0) / 1000.0, crashed, passed_over ? (long long)passed_over(kept) : 0ll, below[2],
+             unsupported ? unsupported(kept) : 0ull);
     };
     if (r[0] && !stopping) {
         emit("{\"event\":\"retry\",\"from\":%llu,\"rtThreads\":%llu,\"failedItem\":%lld,\"done\":%llu,\"total\":%llu,\"failed\":%llu,\"driverSkipped\":%llu,\"seconds\":%.1f,"
              "\"privateMB\":%llu,\"freeMB\":%llu,\"reason\":\"%s\",\"crashed\":[%s],\"isolate\":[%s],\"skip\":[%s],\"passedOver\":%lld,\"unsupported\":%llu,\"cached\":%llu,\"known\":%llu,\"culprits\":[%s]%s}",
              r[1], r[2], r[4] == ~0ull ? -1ll : (long long)r[4], r[1], p[1], r[3], s[1], (GetTickCount64() - t0) / 1000.0, mem[0], mem[1],
              removed == 2 ? "fault" : removed ? "removed" : hang ? "hang" : freed ? "memory" : "rt", crashed, isolate, hung_skip, passed_over ? (long long)passed_over(r[1]) : -1ll,
-             unsupported ? unsupported() : 0ull, cached ? cached() : 0ull, kn[1], culprits, front_ended() ? ",\"front\":true" : "");
+             unsupported ? unsupported(r[1]) : 0ull, cached ? cached() : 0ull, kn[1], culprits, front_ended() ? ",\"front\":true" : "");
         return ended(3, !removed && !hang, lost);  // a lost or hung driver finishes nothing
     }
     if (p[0] < p[1] && !stopping)
@@ -1133,7 +1135,7 @@ static int child(DWORD parent_pid, const Opts& o) {
     emit("{\"event\":\"done\",\"done\":%llu,\"total\":%llu,\"failed\":%llu,\"driverSkipped\":%llu,\"seconds\":%.1f,\"stopped\":%s,\"crashed\":[%s],\"noflush\":%s,\"passedOver\":%lld,\"unsupported\":%llu,\"cached\":%llu,"
          "\"known\":%llu,\"culprits\":[%s],\"unbuilt\":%llu}", done,
          p[1], failed, skips, (GetTickCount64() - t0) / 1000.0, done < p[1] ? "true" : "false", crashed, g_ds_flush ? "true" : "false",
-         passed_over ? (long long)passed_over(done) : -1ll, unsupported ? unsupported() : 0ull, cached ? cached() : 0ull, r[0] ? kn[1] : kn[0], culprits,
+         passed_over ? (long long)passed_over(done) : -1ll, unsupported ? unsupported(done) : 0ull, cached ? cached() : 0ull, r[0] ? kn[1] : kn[0], culprits,
          unbuilt ? unbuilt() : 0ull);
     return ended(0, true, lost);  // a normal exit: the driver writes its cache now
 }
