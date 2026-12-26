@@ -1078,13 +1078,35 @@ public sealed partial class ScsKiller : IScsKiller
             else if (source is SteamShortcutSource shortcuts) shortcuts.Log = Log;
             else if (source is LutrisSource lutris) lutris.Log = Log;
             else if (source is FaugusSource faugus) faugus.Log = Log;
+        var carried = new HashSet<string>();   // kept from before for a source that threw
+        void Threw(IGameSource source, Exception e)
+        {
+            failed = true;
+            Log?.Report($"{source.Store}: discovery failed: {e.Message}");
+        }
         foreach (var source in _sources)
             try
             {
                 Progress($"Scanning {SourceName(source)}… {found.Count} games found");
-                // also the last list's games a start with ScanAtStart off reuses unread
-                var read = list(source);
-                if (source is SteamSource) read = [.. read, .. ManifestUnread(before, read)];
+                IReadOnlyList<Game> read;
+                try
+                {
+                    // also the last list's games a start with ScanAtStart off reuses unread
+                    read = list(source);
+                    if (source is SteamSource) read = [.. read, .. ManifestUnread(before, read)];
+                }
+                catch (Exception e)
+                {
+                    Threw(source, e);
+                    // its games of the last list stay, but none that is gone; sources of one Store share them
+                    read = known.Values.Where(g => g.Store == source.Store && SteamShortcuts.Is(g.Id) == source is SteamShortcutSource
+                        && !SteamManifests.Silent(g) && File.Exists(g.ExePath) && !found.Any(f => f.Id == g.Id)).ToList();
+                    carried.UnionWith(read.Select(g => g.Id));
+                }
+                // a source's own listing replaces what was kept for another one that threw
+                var replaced = read.Select(g => g.Id).Where(carried.Contains).ToHashSet();
+                if (found.RemoveAll(f => replaced.Contains(f.Id)) > 0)
+                    foreach (var dir in claimed.Where(c => replaced.Contains(c.Value.Id)).Select(c => c.Key).ToList()) claimed.Remove(dir);
                 var named = read.Where(g => g.Store == Core.Store.Manual || !leftOut(g.InstallDir)).ToList();
                 foreach (var g in named)   // the folders of both the exe the user picked and the one it runs; a folder's game is only left out
                     if (g.Store == Core.Store.Manual && !(source is ManualSource m && m.InFolder(g.Id)) && found.FirstOrDefault(f => GameFiles.Inside(f.InstallDir, g.ExePath)) is { } owner
@@ -1106,11 +1128,7 @@ public sealed partial class ScsKiller : IScsKiller
                 foreach (var g in games)
                     foreach (var dir in Claims(g)) claimed.TryAdd(dir, g);
             }
-            catch (Exception e)
-            {
-                failed = true;
-                Log?.Report($"{source.Store}: discovery failed: {e.Message}");
-            }
+            catch (Exception e) { Threw(source, e); }
         if (found.Count != known.Count || found.Any(g => known.GetValueOrDefault(g.Id) != g)
             || picked.Count != picks.Count || picked.Any(p => picks.GetValueOrDefault(p.Key) != p.Value))
             if (Only == null)   // its other games' exes are discovery's, unresolved
@@ -5067,9 +5085,11 @@ public sealed partial class ScsKiller : IScsKiller
     // game ids whose anti-cheat check didn't finish: kept out, not saved as a verdict, until a full walk begun after it finds none
     readonly ConcurrentDictionary<string, bool> _unknown = new();
 
-    /// <summary>An evaluation that read the game before a verdict was recorded never shows it clean.</summary>
+    /// <summary>An evaluation that read the game before a verdict was recorded never shows it clean, and one stored after the
+    /// game started or closed shows whether it plays now.</summary>
     GameState WithVerdict(GameState s) =>
-        (s.AntiCheat == AntiCheat.None || s.AntiCheatUnfinished) && _verdicts.TryGetValue(s.Game.Id, out var v) ? Settled(s, v, _unknown.ContainsKey(s.Game.Id)) : s;
+        ((s.AntiCheat == AntiCheat.None || s.AntiCheatUnfinished) && _verdicts.TryGetValue(s.Game.Id, out var v) ? Settled(s, v, _unknown.ContainsKey(s.Game.Id)) : s)
+            with { Playing = IsPlaying(s.Game.Id) };
 
     // Evaluations overlap (a scan, a game's exit, a compile's end): each takes a ticket before it reads anything, and a
     // state is stored only over one from an older ticket, so a slow one never replaces what a later one read.
@@ -9963,7 +9983,8 @@ public sealed partial class ScsKiller : IScsKiller
         var exe = Path.GetFileName(g.ExePath);
         var twins = Twins(g, byExe);
         if (all.FirstOrDefault(p => names.Contains(Path.GetFileNameWithoutExtension(p.Exe)) && NotOurs(p, all)
-                            && (p.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase) ? !TwinRuns(p.Pid, roots, twins) : !Outside(p.Pid, roots))).Exe is not { } ran) return false;
+                            && (p.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase) ? !TwinRuns(p.Pid, roots, twins)
+                                : !GameFiles.NeverTheGame(p.Exe) && !Outside(p.Pid, roots))).Exe is not { } ran) return false;   // a crash reporter left open
         _ranAs[g.Id] = ran;
         return true;
     }
@@ -12481,6 +12502,7 @@ public sealed partial class ScsKiller : IScsKiller
         Func<string>? madeFrom = null;   // while the work dbs are as Materialize left them: what they came from (WorkMadeFrom)
         string? recordingsRead = null;   // RecordingsStamp as the recordings were prepared
         string? indexed = null;   // this build's content hash, once this compile has indexed it
+        string? indexedExe = null;   // the exe's stamp that index was taken with: an update while it compiles isn't compiled
         Exception? planFailure = null;   // the plan's with the community recording in: compile-error.log keeps it when a later stage fails too
         var replans = 0;
         var started = DateTime.UtcNow;
@@ -12616,7 +12638,7 @@ public sealed partial class ScsKiller : IScsKiller
             await Gate(id, ct);
             var indexStamp = IndexStamp(game, engine);   // before the index: a change while it runs shows at the next evaluation
             var index = await Yielding(Lowered(Threads(), Low(), () => Index(game, engine, rec, ct), Checking()));
-            indexed = index.ContentHash;
+            (indexed, indexedExe) = (index.ContentHash, rec.IndexExeStamp);
             // the shared packs of its upscaler DLLs and a newer community recording for exactly this build: fetched first, within
             // a short wait (never holds a compile up), so a compile doesn't go stale on the next scan's downloads
             using (var wait = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -13632,7 +13654,7 @@ public sealed partial class ScsKiller : IScsKiller
                         if (new[] { PsoCacheFile, RuntimeFirstFile }.Select(f => Path.Combine(work, f)).Where(File.Exists).ToList() is { Count: > 0 } notRecordings)
                             warmKeys = warmKeys.Concat(WarmInputs.Of(WarmInputs.Recorded.Read(notRecordings, elsewhere, OwnDriver == GpuVendor.Nvidia), null, [], elsewhere).Select(WarmInputs.Token));
                         rec.WarmKeysFile = KeyFiles.Write(Store.GameDir(id), "warm", warmKeys.Distinct());
-                        (rec.WarmedIndexHash, rec.WarmedExeStamp, rec.WarmedGameVersion, rec.WarmedIndexStamp) = (indexed!, ExeStamp(game), game.Version, indexStamp);
+                        (rec.WarmedIndexHash, rec.WarmedExeStamp, rec.WarmedGameVersion, rec.WarmedIndexStamp) = (indexed!, indexedExe, game.Version, indexStamp);
                         (rec.CompileFailedBuild, rec.CompileFailedWhy, rec.WarmedD3DSCache, rec.WarmedD3DSCacheBytes, rec.D3DSCacheDamaged, completed) = (null, null, WindowsKeepsD3DSCache, null, false, true);   // the bytes once the dbs are folded
                         (rec.ResumeAt, rec.ResumeItems, rec.ResumeSeconds, rec.ResumeFailed, rec.ResumeSkipEnd, rec.ResumeSkipWidth, rec.ResumeUnnamed) = (0, 0, 0, 0, 0, 0, false);
                         (rec.WarmedCareful, rec.FirstLaunch) = (carefulPasses > 0, null);   // judged again by the next launch
@@ -17357,7 +17379,20 @@ public sealed partial class ScsKiller : IScsKiller
             _endedAt[id] = at;
         }
         _playing = [.. was.Except(ended), .. started];
-        foreach (var id in started)
+        // one game's failing start or exit keeps no other from being handled, nor itself from showing as it is
+        void Handled(string id, bool plays, Action handle)
+        {
+            try { handle(); }
+            catch (Exception e)
+            {
+                Log?.Report($"{games.FirstOrDefault(x => x.Game.Id == id)?.Game.Name ?? id}: handling its {(plays ? "start" : "exit")} failed: {e.Message}");
+                GameState? state = null;
+                lock (_lock)
+                    if (_games.FindIndex(x => x.Game.Id == id) is var i and >= 0 && _games[i].Playing != plays) _games[i] = state = _games[i] with { Playing = plays };
+                if (state != null) GameChanged?.Invoke(state);
+            }
+        }
+        foreach (var id in started) Handled(id, plays: true, () =>
         {
             var putBack = PutBack(id, late: true);
             var pair = BeforeAfterStarted(id);   // outside the lock: it saves the record
@@ -17370,8 +17405,8 @@ public sealed partial class ScsKiller : IScsKiller
             if (AppCache != null && state != null && !IsUnchecked(state)) _learning[id] = Task.Run(() => LearnWhilePlaying(state.Game));   // samples only while MayLearn
             if (state != null) CheckElevated(state);
             SteamPlaceStarted(id);
-        }
-        foreach (var s in games.Where(s => ended.Contains(s.Game.Id)))
+        });
+        foreach (var s in games.Where(s => ended.Contains(s.Game.Id))) Handled(s.Game.Id, plays: false, () =>
         {
             // a collection's other game: its first game's import hands it this launch's records
             if (Collections.RecordedBy(s.Game.Id) is { } by && games.FirstOrDefault(x => x.Game.Id == by) is { } first) Refresh(Current(first.Game));
@@ -17394,7 +17429,7 @@ public sealed partial class ScsKiller : IScsKiller
             if (ManageRecorders)   // a recorder change that waited for the game to exit (Reconcile)
                 try { ReconcileRecorders(g.Id); }
                 catch (Exception e) { Log?.Report($"{g.Name}: reconciling the recorder failed: {e.Message}"); }
-        }
+        });
         if (ended.Count > 0) KeepList();
         PutBackSetAside();   // after this poll's starts and exits: a run going on keeps its files set aside
     }

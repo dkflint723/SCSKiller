@@ -100,7 +100,11 @@ public sealed record ReShadeInstall(string Dll, bool LoadsAddons, string? Ini, s
     public string? WriteTimeFingerprint => Stamp((f, _) => f.LastWriteTimeUtc.Ticks.ToString());
 
     /// <summary>A warm through <paramref name="kept"/> (a <see cref="Fingerprint"/>, any form) ran through this layer as it is now.</summary>
-    public bool Matches(string? kept) => kept != null && (kept == Fingerprint || kept == ByteFingerprint || kept == WriteTimeFingerprint);
+    public bool Matches(string? kept) => kept != null && Unnamed(kept) is var was
+        && (was == Unnamed(Fingerprint) || was == Unnamed(ByteFingerprint) || was == Unnamed(WriteTimeFingerprint));
+
+    // without ReShade's own file name: the warm loads it as dxgi.dll whatever the game calls it
+    static string? Unnamed(string? stamp) => stamp?[(stamp.IndexOf(':') + 1)..];
 
     string? Stamp(Func<FileInfo, bool, string> of) => !Layered ? null : string.Join('|', new[] { (Path: Dll, RenoDx: false) }
         .Concat(Addons.Where(a => a is { Disabled: false, Kind: not AddonKind.NotPipeline }).Select(a => (a.Path, RenoDx: a.Mod == "RenoDX")))

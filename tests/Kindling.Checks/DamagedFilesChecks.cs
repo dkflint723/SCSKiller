@@ -1,4 +1,6 @@
+using System.Reflection;
 using System.Text;
+using SCSKiller.Core;
 using SCSKiller.Core.App;
 using SCSKiller.Core.Games;
 using SCSKiller.Core.Unreal;
@@ -20,6 +22,68 @@ static class DamagedFilesChecks
         byte[] data = app == 0 ? [] : [.. new byte[20], 1, 0, 0, 0, 0, (byte)'x', 0, 8];
         uint[] head = [0x0756442A, 1, (uint)i, 256, app == 0 ? 0u : 1, (uint)index.Length, app == 0 ? 0u : 1, (uint)keys.Length, (uint)data.Length, 0, 0];
         return [.. head.SelectMany(BitConverter.GetBytes), .. index, .. keys, .. data];
+    }
+
+    sealed class Source(Func<IReadOnlyList<Game>> list) : IGameSource
+    {
+        public Store Store => Store.Other;
+        public IReadOnlyList<Game> Discover() => list();
+    }
+
+    // what a scan finds with these sources, the last list holding before
+    static (List<Game> Found, Dictionary<string, Exception> Unresolved, bool Failed) Discovered(string dir, Game before, params IGameSource[] sources)
+    {
+        ScsKiller.LedgerDir = Path.Combine(dir, "data", "armed");
+        var core = new ScsKiller(sources, CacheDeleteChecks.FakeGpu.New(), null!, null!, null!, Path.Combine(dir, "data"), null)
+        {
+            LocalAppData = Path.Combine(dir, "Local"), CompileRunning = () => false,
+        };
+        Func<IGameSource, IReadOnlyList<Game>> list = s => s.Discover();
+        return ((List<Game>, Dictionary<string, Exception>, bool))typeof(ScsKiller).GetMethod("Discover", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(core, [new List<Game> { before }, list, false])!;
+    }
+
+    static void StoreUnread(Checker c, string dir)
+    {
+        var install = Directory.CreateDirectory(Path.Combine(dir, "Held")).FullName;
+        var exe = Path.Combine(install, "Held.exe");
+        File.WriteAllText(exe, "");
+        var held = new Game("x:held", "Held", Store.Other, install, exe, "1");
+        var throws = new Source(() => throw new IOException("locked"));
+        Source Lists(params Game[] games) => new(() => games);
+
+        c.Check("damaged files: a store that can't be read keeps its games", () =>
+            Discovered(dir, held, throws) is (var found, _, true) && found is [{ Id: "x:held" }]);
+        c.Check("damaged files: a store that lists nothing drops the game", () =>
+            Discovered(dir, held, Lists()) is (var found, _, false) && found is []);
+        c.Check("damaged files: a game another source of the store lists is listed once, as that one has it", () =>
+            Discovered(dir, held, throws, Lists(held with { Version = "2" })) is (var after, _, true) && after is [{ Version: "2" }]
+            && Discovered(dir, held, Lists(held with { Version = "2" }), throws) is (var first, _, true) && first is [{ Version: "2" }]
+            && Discovered(dir, held, throws, throws) is (var twice, _, true) && twice is [{ Version: "1" }]);
+        c.Check("damaged files: a store that can't be read doesn't bring back a game whose exe is gone", () =>
+        {
+            File.Delete(exe);
+            return Discovered(dir, held, throws) is (var found, _, true) && found is [];
+        });
+    }
+
+    static void ManifestLocked(Checker c, string dir)
+    {
+        var root = Path.Combine(dir, "Steam");
+        var install = Directory.CreateDirectory(Path.Combine(root, "steamapps", "common", "Game")).FullName;
+        var acf = Path.Combine(root, "steamapps", "appmanifest_10.acf");
+        File.WriteAllText(acf, Manifest);   // no StateFlags: read, it isn't an installed game
+        var exe = Path.Combine(install, "Game.exe");
+        File.WriteAllText(exe, "");
+        var known = new Game("steam:10", "Game", Store.Steam, install, exe, "1");
+        var source = new SteamSource(root);
+
+        c.Check("damaged files: a Steam manifest that reads as not installed drops the game", () => Discovered(dir, known, source) is (var found, _, false) && found is []);
+        c.Check("damaged files: a scan keeps the game of a Steam manifest that can't be read now, a look at the store alone doesn't list it", () =>
+        {
+            using (File.Open(acf, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                return Discovered(dir, known, source) is (var found, _, _) && found is [{ Id: "steam:10", Version: "1" }] && source.Discover().Count == 0;
+        });
     }
 
     public static void Run(Checker c)
@@ -79,6 +143,9 @@ static class DamagedFilesChecks
                 store.SaveSettings(settings);
                 return !before && refused && !after && store.LeftOutKnown && settings.LeftOutFolders is ["C:\\Games"];
             });
+
+            StoreUnread(c, dir);
+            ManifestLocked(c, dir);
         }
         finally { Directory.Delete(dir, recursive: true); }
     }

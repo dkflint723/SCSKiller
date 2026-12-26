@@ -572,7 +572,7 @@ async Task<int> CachePage()
     var r = k.DeleteCaches(items);
     Console.WriteLine($"deleted {Format.Bytes(r.Bytes)} in {r.Files} files");
     foreach (var why in r.Skipped) Console.WriteLine($"skipped: {why}");
-    return 0;
+    return r.Skipped.Count > 0 ? 1 : 0;
 }
 
 async Task<int> Compile()
