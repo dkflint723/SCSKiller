@@ -7423,7 +7423,11 @@ extern "C" void WINAPI SCSKiller_Skipped(uint64_t out[2]) {
     out[0] = g_warm_skipped, out[1] = g_retry_skipped;
 }
 
-extern "C" uint64_t WINAPI SCSKiller_Unsupported() { return g_warm_unsupported; }
+// those below item `to` (~0: all): a retry's or a stopped run's later items are counted again by the process that goes on
+extern "C" uint64_t WINAPI SCSKiller_Unsupported(uint64_t to) {
+    std::lock_guard l(g_unsupported_mx);
+    return std::count_if(g_unsupported_items.begin(), g_unsupported_items.end(), [to](size_t j) { return j < to; });
+}
 
 extern "C" uint64_t WINAPI SCSKiller_Unbuilt() { return g_warm_unbuilt; }
 
